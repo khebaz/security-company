@@ -67,7 +67,7 @@ export function minutesBetween(a: unknown, b: unknown): number {
 }
 
 export function isConfirmed(a: Rec): boolean {
-  if (a.state) return a.state === 'Confirmed'
+  if (a.state === 'Confirmed' || (a.state === 'Open' && a.clockOut)) return true
   return a.status === 'Present' && Boolean(a.clockOut)
 }
 

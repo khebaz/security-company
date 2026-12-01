@@ -4,6 +4,11 @@ import { readPortalSession, readGuardSession } from '@/lib/session.server'
 import { originCheck } from '@/lib/apiGuard.server'
 import { hashPassword } from '@/lib/password'
 import { checkFence, sanitizeSite } from '@/lib/geo'
+import { can, ALL_SLUGS } from '@/lib/access'
+import {
+  DEFAULT_COMPANY_ID, companyIdOf, normalizeCompanyId, scopeDataToCompany, scopeRowsToCompany,
+  mergeRowsInCompany, tagIncomingWithCompany, tombstoneKey, withCompanyId,
+} from '@/lib/tenant'
 import type { Rec } from '@/lib/modules'
 import type { Data } from '@/lib/seed'
 
@@ -20,6 +25,9 @@ const GUARD_WRITABLE = ['attendance', 'leave', 'shift-swaps', 'incidents', 'occu
 const GUARD_READABLE = ['staff', 'sites', 'deployment', 'attendance', 'leave', 'shift-swaps', 'incidents', 'occurrence-book', 'visitors', 'gate-log', 'patrols', 'hourly-reports'] as const
 
 const MAX_BODY_BYTES = 64 * 1024 * 1024
+
+const KNOWN_SLUGS = new Set<string>(ALL_SLUGS)
+const isSlug = (k: string) => KNOWN_SLUGS.has(k)
 
 function stripCredentials(users: Rec[]): Rec[] {
   return users.map(u => {
@@ -38,22 +46,27 @@ function publicSubset(data: Data): Data {
   return out
 }
 
-/** Tombstones: ids deleted from a module. Any later write containing them is dropped. */
+/** Tombstones: ids deleted from a module. Any later write containing them is dropped. Company-scoped. */
 export type Tombstones = Partial<Record<string, string[]>>
 
-function tombOf(data: Data, slug: string): string[] {
+function tombOf(data: Data, companyId: string, slug: string): string[] {
   const t = (data as unknown as { deleted?: Tombstones }).deleted
-  return (t && (t[slug] as string[])) || []
+  if (!t) return []
+  // accept legacy slug key and company-scoped key; scope is what matters
+  const scoped = (t[tombstoneKey(companyId, slug)] as string[] | undefined) || []
+  const legacy = companyId === DEFAULT_COMPANY_ID ? ((t[slug] as string[] | undefined) || []) : []
+  return [...new Set([...scoped, ...legacy])]
 }
 
-function isTombstoned(data: Data, slug: string, id: string | number): boolean {
-  return tombOf(data, slug).includes(String(id))
+function isTombstoned(data: Data, companyId: string, slug: string, id: string | number): boolean {
+  return tombOf(data, companyId, slug).includes(String(id))
 }
 
-function rememberTombstones(next: Data, slug: string, ids: string[]) {
+function rememberTombstones(next: Data, companyId: string, slug: string, ids: string[]) {
   const store = (next as unknown as { deleted?: Tombstones }).deleted || {}
-  const merged = [...new Set([...(store[slug] as string[] || []), ...ids])].slice(-500)
-  ;(next as unknown as { deleted?: Tombstones }).deleted = { ...store, [slug]: merged }
+  const key = tombstoneKey(companyId, slug)
+  const merged = [...new Set([...(store[key] as string[] || []), ...ids])].slice(-500)
+  ;(next as unknown as { deleted?: Tombstones }).deleted = { ...store, [key]: merged }
 }
 
 /** Every incoming row carries a string id? (arrays without ids fall back to wholesale replace) */
@@ -126,22 +139,27 @@ async function mergeUsers(incoming: unknown, existing: Rec[]): Promise<Rec[]> {
 export async function GET() {
   const [portal, guard] = await Promise.all([readPortalSession(), readGuardSession()])
   const data = await readData()
+  // Tenant is server-resolved; never trust a client. Untagged legacy = port-sahara.
+  const companyId = portal ? companyIdOf(portal) : guard ? companyIdOf(guard) : DEFAULT_COMPANY_ID
 
   if (!portal && !guard) {
-    return NextResponse.json(publicSubset(data), { headers: { 'Cache-Control': 'no-store' } })
+    // Public website: only public keys, only the default company (no cross-tenant leak).
+    return NextResponse.json(publicSubset(scopeDataToCompany(data, DEFAULT_COMPANY_ID)), { headers: { 'Cache-Control': 'no-store' } })
   }
+
+  const scoped = scopeDataToCompany(data, companyId)
+
   if (guard && !portal) {
     const out: Data = {}
-    // Branding (logo, company name) is public website data — the guard app
-    // needs it for the header logo. Everything else stays restricted.
-    if (Array.isArray(data.settings)) out.settings = data.settings
-    for (const key of GUARD_READABLE) if (key in data) out[key] = data[key]
+    if (Array.isArray(scoped.settings)) out.settings = scoped.settings
+    for (const key of GUARD_READABLE) if (key in scoped) out[key] = scoped[key]
     return NextResponse.json(out, { headers: { 'Cache-Control': 'no-store' } })
   }
 
-  const users = Array.isArray(data.users) ? data.users : []
+  const users = Array.isArray(scoped.users) ? scoped.users : []
+  const companyUsers = Array.isArray((scoped as { company_users?: Rec[] }).company_users) ? (scoped as { company_users: Rec[] }).company_users : []
   return NextResponse.json(
-    { ...data, users: stripCredentials(users) },
+    { ...scoped, users: stripCredentials(users), company_users: stripCredentials(companyUsers), platform_admins: [] },
     { headers: { 'Cache-Control': 'no-store' } },
   )
 }
@@ -168,6 +186,10 @@ export async function PUT(request: Request) {
 
   const incoming = body as Data
   const existing = await readData()
+  // Resolve tenant server-side; never trust a client-supplied company id.
+  const companyId = normalizeCompanyId(portal ? companyIdOf(portal) : guard ? companyIdOf(guard) : DEFAULT_COMPANY_ID)
+  const existingScoped = scopeDataToCompany(existing, companyId)
+  const isAdmin = portal?.role === 'Administrator'
 
   let next: Data
   if (guard && !portal) {
@@ -184,12 +206,12 @@ export async function PUT(request: Request) {
         //    guard's browser (even a stale copy) can never flip it back;
         //  - the merged result keeps rows the guard's client has not seen
         //    yet (e.g. the office added a manual entry meanwhile).
-        const byId = new Map((existing.attendance || []).map(r => [String(r.id), r]))
+        const byId = new Map(scopeRowsToCompany(existing.attendance, companyId).map(r => [String(r.id), r]))
         // The guard app reports where the officer was. Recompute the fence
         // verdict here so a tampered browser cannot mark itself "Within site":
         // the client's `verified` string is never trusted, and a row without a
         // usable GPS fix is recorded as Unverified.
-        const sites = Array.isArray(existing.sites) ? (existing.sites as Rec[]) : []
+        const sites = scopeRowsToCompany(existing.sites, companyId)
         const verifyFence = (r: Rec): Rec => {
           const lat = Number(r.lat)
           const lng = Number(r.lng)
@@ -214,14 +236,14 @@ export async function PUT(request: Request) {
           // payroll, which only pays Confirmed rows).
           if (String(r.state || '') === 'Closed') return verifyFence({ ...r, state: 'Confirmed', confirmedBy: String(r.confirmedBy || 'Auto — guard check-out') })
           return verifyFence(r)
-        }).filter(r => !isTombstoned(existing, key, r.id))
-        const exList = (existing.attendance || []) as unknown as Rec[]
-        next[key] = (allIds(transformed) && allIds(exList)) ? mergeRows(exList, transformed, false) : transformed
+        }).filter(r => !isTombstoned(existing, companyId, key, r.id))
+        const exList = scopeRowsToCompany(existing.attendance, companyId)
+        next[key] = (allIds(transformed) && allIds(exList)) ? mergeRowsInCompany(exList, transformed, companyId, false) : tagIncomingWithCompany(transformed, companyId)
       } else {
-        const exList = Array.isArray(next[key]) ? (next[key] as Rec[]) : []
-        const incList = (incoming[key] as unknown as Rec[]).filter(r => !isTombstoned(existing, key, r.id))
+        const exList = scopeRowsToCompany(next[key], companyId)
+        const incList = tagIncomingWithCompany(incoming[key], companyId).filter(r => !isTombstoned(existing, companyId, key, r.id))
         next[key] = (allIds(incList) && allIds(exList))
-          ? mergeRows(exList, incList, false) // guards never delete — never let a stale copy erase a colleague's row
+          ? mergeRowsInCompany(exList, incList, companyId, false) // guards never delete — never let a stale copy erase a colleague's row
           : incList
       }
     }
@@ -235,41 +257,57 @@ export async function PUT(request: Request) {
     // back when an old tab saved its snapshot).
     next = { ...existing }
     for (const key of Object.keys(incoming)) {
-      if (key === 'users' || key === 'audit' || key === 'deleted') continue
+      if (key === 'users' || key === 'company_users' || key === 'audit' || key === 'deleted') continue
+      // Re-enforce role permissions server-side; don't rely on the UI.
+      if (isSlug(key) && !can(portal?.role, key)) return new Response('Forbidden', { status: 403 })
       const inc = (incoming as unknown as Record<string, unknown>)[key]
       if (Array.isArray(inc) && allIds(inc) && allIds((next as Data)[key])) {
         // The portal deletes by omitting rows from the array it sends. Each
-        // omitted (deleted) id is recorded as a tombstone, so a stale copy in
-        // any browser — portal or guard — can never resurrect it.
-        const prevList = ((next as Data)[key] || []) as Rec[]
-        let merged = mergeRows(prevList, inc as Rec[], true)
-        merged = merged.filter(r => !isTombstoned(existing, key, r.id))
+        // omitted (deleted) id is recorded as a company-scoped tombstone, so a
+        // stale copy in any browser can never resurrect it — and never affects
+        // another company's rows.
+        const prevFull = ((next as Data)[key] || []) as Rec[]
+        const prevList = scopeRowsToCompany(prevFull, companyId)
+        const incTagged = tagIncomingWithCompany(inc, companyId)
+        let merged = mergeRowsInCompany(prevFull, incTagged, companyId, true)
+        merged = merged.filter(r => !isTombstoned(existing, companyId, key, r.id))
         const removedIds = prevList
           .map(r => String(r.id))
           .filter(id => !(inc as Rec[]).some(x => String(x.id) === id))
         next[key] = merged
-        if (removedIds.length) rememberTombstones(next, key, removedIds)
-        if (key === 'sites') next.sites = merged.map(s => sanitizeSite(s))
+        if (removedIds.length) rememberTombstones(next, companyId, key, removedIds)
+        if (key === 'sites') next.sites = merged.filter(r => companyIdOf(r) === companyId).map(s => sanitizeSite(s)).concat(prevFull.filter(r => companyIdOf(r) !== companyId))
         continue
       }
       if (key === 'sites' && Array.isArray(incoming.sites)) {
         // Guard-app geofencing depends on site coordinates: normalise them
         // (unicode minus, pasted "lat, lng", stray text) and drop unusable
         // values so map links and geofence checks point at the right post.
-        next.sites = incoming.sites.map(s => sanitizeSite(s))
+        const otherSites = (((next as Data).sites || []) as Rec[]).filter(r => companyIdOf(r) !== companyId)
+        next.sites = [...(incoming.sites as Rec[]).map(s => sanitizeSite(withCompanyId(s, companyId))), ...otherSites]
         continue
       }
-      ;(next as Record<string, unknown>)[key] = inc
+      ;(next as Record<string, unknown>)[key] = Array.isArray(inc) ? tagIncomingWithCompany(inc, companyId) : inc
     }
-    const isAdmin = portal?.role === 'Administrator'
-    if ('users' in incoming) {
-      next.users = isAdmin
-        ? await mergeUsers(incoming.users, Array.isArray(existing.users) ? existing.users : [])
-        : (Array.isArray(existing.users) ? existing.users : [])
+    if ('users' in incoming || 'company_users' in incoming) {
+      const incomingUsers = (incoming as unknown as { users?: unknown; company_users?: unknown }).users ?? (incoming as unknown as { company_users?: unknown }).company_users
+      const existingUsers = Array.isArray(existing.users) ? existing.users : []
+      const existingCompanyUsers = Array.isArray((existing as unknown as { company_users?: Rec[] }).company_users) ? (existing as unknown as { company_users: Rec[] }).company_users : []
+      if (isAdmin) {
+        const own = await mergeUsers(incomingUsers, scopeRowsToCompany([...existingUsers, ...existingCompanyUsers], companyId))
+        const tagged = own.map(u => withCompanyId(u, companyId))
+        next.users = [...existingUsers.filter(r => companyIdOf(r) !== companyId), ...tagged]
+        next.company_users = [...existingCompanyUsers.filter(r => companyIdOf(r) !== companyId), ...tagged]
+      } else {
+        next.users = existingUsers
+        next.company_users = existingCompanyUsers
+      }
     }
     if ('audit' in incoming) {
       const incAudit = (incoming as unknown as Record<string, unknown>).audit
-      next.audit = (Array.isArray(incAudit) ? incAudit as Rec[] : existing.audit).slice(0, 300)
+      const own = scopeRowsToCompany(incAudit, companyId).slice(0, 300)
+      const other = (existing.audit || []).filter(r => companyIdOf(r) !== companyId)
+      next.audit = [...own, ...other]
     }
   }
 

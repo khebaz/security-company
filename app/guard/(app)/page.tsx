@@ -592,14 +592,14 @@ export default function GuardApp() {
           <div className="guard-row"><Clock3 size={16} /><span>Current hour</span><b>{hourBucket(new Date(), String((post.site as Record<string, unknown> | null)?.timezone || settings.timezone || DEFAULT_TZ)).hourStartLocal}</b></div>
           <div className="guard-row"><Navigation size={16} /><span>Fence</span><b>{within === true ? `Within ${fenceM}m` : within === false ? `${away}m away` : hasFence ? 'Location needed' : 'No fence set'}</b></div>
           <div className="guard-actions">
-            <button type="button" className="btn btn-primary" onClick={hourlyOnPost} disabled={hourlyBusy || !post.name}><ClipboardCheck size={16} />{hourlyBusy ? 'Saving…' : 'I am on post — hourly report'}</button>
-            <button type="button" className="btn" onClick={() => { void locate() }}><Navigation size={16} /> Refresh location</button>
+            <button type="button" className="btn btn-sm" onClick={hourlyOnPost} disabled={hourlyBusy || !post.name}><ClipboardCheck size={14} />I am on post</button>
+            <button type="button" className="btn btn-sm" onClick={() => { void locate() }}><Navigation size={14} />Refresh</button>
             {reminderPermission === 'default' && (
-              <button type="button" className="btn" onClick={requestReminderPermission}><Bell size={16} /> Allow hourly alerts</button>
+              <button type="button" className="btn btn-sm" onClick={requestReminderPermission}><Bell size={14} />Alerts</button>
             )}
-            <button type="button" className="btn" onClick={() => { playReminderAlarm(); notify('Alarm test — this is what the hourly reminder sounds like.'); window.setTimeout(stopReminderAlarm, 4000) }}><Bell size={16} /> Test alarm</button>
+            <button type="button" className="btn btn-sm" onClick={() => { playReminderAlarm(); notify('Alarm test.'); window.setTimeout(stopReminderAlarm, 4000) }}><Bell size={14} />Test</button>
             {reminderPermission === 'denied' && (
-              <p className="guard-hint" style={{ marginTop: 6, fontSize: 12 }}>Browser notifications blocked — enable them in site settings to receive hourly reminders.</p>
+              <p className="guard-hint" style={{ marginTop: 6, fontSize: 12 }}></p>
             )}
           </div>
           {hourlyMsg && <p className="guard-hint" role="status">{hourlyMsg}</p>}

@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server'
 import { originCheck } from '@/lib/apiGuard.server'
 import { closeHourlyHour } from '@/lib/hourlyRepo'
 import { DEFAULT_GRACE_MINUTES, DEFAULT_TZ, hourBucket } from '@/lib/hourly'
+import { DEFAULT_COMPANY_ID, normalizeCompanyId } from '@/lib/tenant'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -17,12 +18,15 @@ export async function POST(request: Request) {
   let hourStartUtc = ''
   let timezone = DEFAULT_TZ
   let graceMinutes = DEFAULT_GRACE_MINUTES
+  let companyId = DEFAULT_COMPANY_ID
   try {
     const body = await request.json().catch(() => ({}))
     hourStartUtc = String(body?.hourStartUtc || '').trim()
     timezone = String(body?.timezone || DEFAULT_TZ).trim() || DEFAULT_TZ
     const g = Number(body?.graceMinutes)
     if (Number.isFinite(g) && g >= 0) graceMinutes = g
+    // Per-tenant cron; never cross-process another company. Default = first tenant.
+    companyId = normalizeCompanyId(body?.companyId || body?.company_id || DEFAULT_COMPANY_ID)
   } catch {}
 
   if (!hourStartUtc) {
@@ -30,6 +34,6 @@ export async function POST(request: Request) {
     hourStartUtc = hourBucket(now, timezone).hourStartUtc
   }
 
-  const result = await closeHourlyHour(hourStartUtc, timezone, graceMinutes)
+  const result = await closeHourlyHour(hourStartUtc, timezone, graceMinutes, companyId)
   return NextResponse.json(result, { headers: { 'Cache-Control': 'no-store' } })
 }

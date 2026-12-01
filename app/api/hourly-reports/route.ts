@@ -5,6 +5,7 @@ import { rateLimit, clientKey } from '@/lib/rateLimit'
 import { readData } from '@/lib/fileStore'
 import { appendHourlyReport } from '@/lib/hourlyRepo'
 import { can } from '@/lib/access'
+import { companyIdOf, DEFAULT_COMPANY_ID, scopeRowsToCompany } from '@/lib/tenant'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -16,7 +17,8 @@ export async function GET() {
   if (!portal) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   if (!can(portal.role, 'site-monitoring')) return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
   const data = await readData()
-  return NextResponse.json({ hourlyReports: data['hourly-reports'] || [] }, { headers: { 'Cache-Control': 'no-store' } })
+  const companyId = portal ? companyIdOf(portal) : DEFAULT_COMPANY_ID
+  return NextResponse.json({ hourlyReports: scopeRowsToCompany(data['hourly-reports'], companyId) }, { headers: { 'Cache-Control': 'no-store' } })
 }
 
 export async function POST(request: Request) {
@@ -42,16 +44,19 @@ export async function POST(request: Request) {
   let guardId = ''
   let guardName = ''
   let empNo = ''
+  let companyId = DEFAULT_COMPANY_ID
   if (guard && !portal) {
     guardId = guard.id
     guardName = guard.name
     empNo = guard.empNo
+    companyId = companyIdOf(guard)
     // If a guard passes another name, ignore it. Server session wins.
   } else if (portal) {
     if (!can(portal.role, 'site-monitoring')) return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
     guardId = str(body.guardId, 80)
     guardName = str(body.guardName, 200)
     empNo = str(body.empNo, 80)
+    companyId = companyIdOf(portal)
   }
 
   if (!guardId && !guardName) return NextResponse.json({ error: 'Unknown guard.' }, { status: 400 })
@@ -69,7 +74,7 @@ export async function POST(request: Request) {
     gpsAccuracyM: Number(body.gpsAccuracyM),
     proofType: str(body.proofType, 40),
     source: guard ? 'guard-tap' : 'supervisor',
-  })
+  }, companyId)
 
   if (!result.ok) return NextResponse.json({ error: result.error }, { status: 400 })
   return NextResponse.json(result, { headers: { 'Cache-Control': 'no-store' } })

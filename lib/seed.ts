@@ -1,4 +1,5 @@
 import { DEFAULT_CONTACTS, DEFAULT_CONTENT, DEFAULT_SERVICES, DEFAULT_SLIDES, DEFAULT_STEPS, DEFAULT_TOWNS, DEFAULT_SETTINGS, DEFAULT_WHY, DEFAULT_CAMERAS, DEFAULT_CHAT, MODULES, type Rec } from './modules'
+import { seedSubscriptionData } from './subscription.ts'
 
 export type Data = Record<string, Rec[]>
 
@@ -16,5 +17,11 @@ export function seedData(): Data {
   d.cameras = DEFAULT_CAMERAS.map((r, i) => ({ id: `cam-${i + 1}`, ...r }))
   d.chat = DEFAULT_CHAT.map((r, i) => ({ id: `chat-${i + 1}`, ...r }))
   d.audit = [{ id: 'a0', time: new Date().toISOString(), user: 'System', action: 'Created', module: 'System', detail: 'Portal initialised with sample data' }]
+  // Phase 2 multi-tenancy (additive; Port Sahara is the first tenant).
+  d.companies = [{ id: 'port-sahara', slug: 'port-sahara', name: 'Port Sahara Security', status: 'Active', createdAt: new Date().toISOString(), companyId: 'port-sahara' }]
+  d.platform_admins = []
+  d.company_users = []
+  // Phase 3 subscription engine (additive; no payments; subscription billing separate from payroll).
+  Object.assign(d, seedSubscriptionData())
   return d
 }

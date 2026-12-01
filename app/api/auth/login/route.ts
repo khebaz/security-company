@@ -5,6 +5,8 @@ import { createSessionToken, cookieOptions, PORTAL_COOKIE, timingSafeEqualString
 import { originCheck } from '@/lib/apiGuard.server'
 import { rateLimit, clientKey } from '@/lib/rateLimit'
 import { verifyTotp } from '@/lib/totp'
+import { companyIdOf } from '@/lib/tenant'
+import { findCompanyUser, isActiveCompanyUser } from '@/lib/companyUsers'
 import type { Rec } from '@/lib/modules'
 
 export const runtime = 'nodejs'
@@ -26,11 +28,14 @@ export async function POST(request: Request) {
   let email = ''
   let password = ''
   let totp = ''
+  let company = ''
   try {
     const body = await request.json()
     email = String(body?.email ?? '').trim().toLowerCase()
     password = String(body?.password ?? '')
     totp = String(body?.totp ?? '').replace(/\s+/g, '')
+    // Optional company slug/id for multi-tenant login. Never trust it for auth; only scope which account to match.
+    company = String(body?.company ?? body?.companyId ?? '').trim()
   } catch {
     return NextResponse.json({ error: 'Bad request' }, { status: 400 })
   }
@@ -38,10 +43,10 @@ export async function POST(request: Request) {
 
   const data = await readData()
   const users = Array.isArray(data.users) ? (data.users as Rec[]) : []
-  const index = users.findIndex(u => String(u.email ?? '').trim().toLowerCase() === email)
-  if (index < 0) return NextResponse.json({ error: GENERIC }, { status: 401 })
-
-  const user = users[index]
+  // Company-scoped user lookup; `company_users` + legacy `users`; no cross-tenant match.
+  const user = findCompanyUser(data, email, company || undefined)
+  if (!user) return NextResponse.json({ error: GENERIC }, { status: 401 })
+  const index = users.findIndex(u => String(u.id) === String(user.id) && companyIdOf(u) === companyIdOf(user))
   const stored = String(user.passwordHash ?? user.password ?? '')
   if (!stored) return NextResponse.json({ error: GENERIC }, { status: 401 })
 
@@ -51,7 +56,7 @@ export async function POST(request: Request) {
   else ok = await verifyPassword(password, stored)
 
   if (!ok) return NextResponse.json({ error: GENERIC }, { status: 401 })
-  if (user.status && user.status !== 'Active') {
+  if (!isActiveCompanyUser(user)) {
     return NextResponse.json({ error: 'This account is suspended. Please contact an administrator.' }, { status: 403 })
   }
 
@@ -61,15 +66,15 @@ export async function POST(request: Request) {
   }
 
   // Migrate legacy plaintext passwords (and upgrade weak parameters) on sign-in.
+  const companyId = companyIdOf(user)
   if (legacyPlaintext || needsRehash(stored)) {
     try {
-      users[index] = { ...user, passwordHash: await hashPassword(password) }
-      delete users[index].password
-      await writeData({
-        ...data,
-        users,
-        audit: [auditEntry(String(user.name), 'Signed in', String(user.email)), ...(data.audit || [])].slice(0, 300),
-      })
+      if (index >= 0) {
+        users[index] = { ...user, passwordHash: await hashPassword(password) }
+        delete users[index].password
+      }
+      const nextUsers = index >= 0 ? users : [...users, { ...user, passwordHash: await hashPassword(password) }]
+      await writeData({ ...data, users: nextUsers, audit: [auditEntry(String(user.name), 'Signed in', String(user.email)), ...(data.audit || [])].slice(0, 300) })
     } catch {}
   } else {
     try {
@@ -81,7 +86,7 @@ export async function POST(request: Request) {
   const role = String(user.role)
   const mustChange = user.mustChangePassword === 'true'
   const sv = Number(user.sessionVersion || 0)
-  const token = await createSessionToken({ kind: 'portal', name, email: String(user.email), role, mustChange, sv })
+  const token = await createSessionToken({ kind: 'portal', name, email: String(user.email), role, mustChange, sv, companyId })
 
   const res = NextResponse.json({ name, email: String(user.email), role, mustChange })
   res.cookies.set(PORTAL_COOKIE, token, cookieOptions(request))

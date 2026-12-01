@@ -4,6 +4,7 @@ import { randomBytes } from 'node:crypto'
 import { readPortalSession, readGuardSession } from '@/lib/session.server'
 import { originCheck } from '@/lib/apiGuard.server'
 import { readData } from '@/lib/fileStore'
+import { companyIdOf, DEFAULT_COMPANY_ID, normalizeCompanyId, scopeRowsToCompany } from '@/lib/tenant'
 import type { Rec } from '@/lib/modules'
 
 export const runtime = 'nodejs'
@@ -19,12 +20,23 @@ const safeExt = (e: string) => (TYPES[e.toLowerCase()] ? e.toLowerCase() : 'bin'
 
 const mediaUrls = (r: Rec | undefined) => String(r?.media || '').split(',').map(s => s.trim()).filter(Boolean)
 
-/** Guard-access control: a guard may only fetch files attached to records they authored. */
-async function guardOwnsFile(name: string, guardName: string): Promise<boolean> {
+/** Tenant-safe directory. Files are stored per company; never shared across tenants. */
+function dirFor(companyId: string): string {
+  return path.join(DIR, normalizeCompanyId(companyId))
+}
+
+function safeName(name: string): boolean {
+  return /^[a-z0-9-]+\.(jpg|jpeg|png|webp|webm|mp4|mov|bin)$/i.test(name) && !name.includes('..') && !name.includes('/') && !name.includes('\\')
+}
+
+/** Guard-access control: a guard may only fetch files attached to records they authored, in their own company. */
+async function guardOwnsFile(name: string, guardName: string, companyId: string): Promise<boolean> {
   const data = await readData()
   const wanted = `/api/media?f=${name}`
-  for (const i of data.incidents || []) if (String(i.reportedBy || '') === guardName && mediaUrls(i).includes(wanted)) return true
-  for (const o of data['occurrence-book'] || []) if (String(o.officer || '') === guardName && mediaUrls(o).includes(wanted)) return true
+  const incidents = scopeRowsToCompany(data.incidents, companyId)
+  const occurrences = scopeRowsToCompany(data['occurrence-book'], companyId)
+  for (const i of incidents) if (String(i.reportedBy || '') === guardName && mediaUrls(i).includes(wanted)) return true
+  for (const o of occurrences) if (String(o.officer || '') === guardName && mediaUrls(o).includes(wanted)) return true
   return false
 }
 
@@ -33,14 +45,16 @@ export async function POST(request: Request) {
   if (csrf) return csrf
   const [portal, guard] = await Promise.all([readPortalSession(), readGuardSession()])
   if (!portal && !guard) return new Response('Unauthorized', { status: 401 })
+  const companyId = normalizeCompanyId(portal ? companyIdOf(portal) : guard ? companyIdOf(guard) : DEFAULT_COMPANY_ID)
   try {
     const buf = Buffer.from(await request.arrayBuffer())
     if (!buf.length) return new Response('Empty body', { status: 400 })
     if (buf.length > 48 * 1024 * 1024) return new Response('File too large', { status: 413 })
     const ext = safeExt((request.headers.get('x-ext') || 'bin').replace(/[^a-z0-9]/gi, ''))
-    await fs.mkdir(DIR, { recursive: true })
+    const dir = dirFor(companyId)
+    await fs.mkdir(dir, { recursive: true })
     const name = `${Date.now()}-${randomBytes(4).toString('hex')}.${ext}`
-    await fs.writeFile(path.join(DIR, name), buf)
+    await fs.writeFile(path.join(dir, name), buf)
     return Response.json({ url: `/api/media?f=${name}` })
   } catch {
     return new Response('Upload failed', { status: 500 })
@@ -51,18 +65,22 @@ export async function GET(request: Request) {
   const [portal, guard] = await Promise.all([readPortalSession(), readGuardSession()])
   if (!portal && !guard) return new Response('Not found', { status: 404 })
   const name = new URL(request.url).searchParams.get('f') || ''
-  if (!/^[a-z0-9-]+\.(jpg|jpeg|png|webp|webm|mp4|mov|bin)$/i.test(name)) return new Response('Not found', { status: 404 })
-  if (guard && !portal && !(await guardOwnsFile(name, guard.name))) {
-    // Signed-in guard, but the file is not on one of their own records.
+  if (!safeName(name)) return new Response('Not found', { status: 404 })
+  const companyId = normalizeCompanyId(portal ? companyIdOf(portal) : guard ? companyIdOf(guard) : DEFAULT_COMPANY_ID)
+  if (guard && !portal && !(await guardOwnsFile(name, guard.name, companyId))) {
     return new Response('Not found', { status: 404 })
   }
-  try {
-    const buf = await fs.readFile(path.join(DIR, name))
-    const ext = name.split('.').pop()!.toLowerCase()
-    return new Response(new Uint8Array(buf), {
-      headers: { 'Content-Type': TYPES[ext] || 'application/octet-stream', 'Cache-Control': 'private, max-age=31536000' },
-    })
-  } catch {
-    return new Response('Not found', { status: 404 })
+  const candidates = [path.join(dirFor(companyId), name)]
+  // Legacy single-tenant files stored directly in data/media belong to port-sahara.
+  if (companyId === DEFAULT_COMPANY_ID) candidates.push(path.join(DIR, name))
+  for (const file of candidates) {
+    try {
+      const buf = await fs.readFile(file)
+      const ext = name.split('.').pop()!.toLowerCase()
+      return new Response(new Uint8Array(buf), {
+        headers: { 'Content-Type': TYPES[ext] || 'application/octet-stream', 'Cache-Control': 'private, max-age=31536000' },
+      })
+    } catch {}
   }
+  return new Response('Not found', { status: 404 })
 }

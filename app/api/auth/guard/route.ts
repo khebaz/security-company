@@ -3,6 +3,7 @@ import { readData } from '@/lib/fileStore'
 import { createSessionToken, cookieOptions, GUARD_COOKIE } from '@/lib/session.server'
 import { originCheck } from '@/lib/apiGuard.server'
 import { rateLimit, clientKey } from '@/lib/rateLimit'
+import { companyIdOf } from '@/lib/tenant'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -56,9 +57,10 @@ export async function POST(request: Request) {
   const guardEmpNo = String(g.empNo)
   const site = String(g.site ?? '')
   const role = String(g.role ?? '')
-  const token = await createSessionToken({ kind: 'guard', id, name, empNo: guardEmpNo, site, role })
+  const companyId = companyIdOf(g)
+  const token = await createSessionToken({ kind: 'guard', id, name, empNo: guardEmpNo, site, role, companyId })
 
-  const res = NextResponse.json({ id, name, empNo: guardEmpNo, site, role })
+  const res = NextResponse.json({ id, name, empNo: guardEmpNo, site, role, companyId })
   res.cookies.set(GUARD_COOKIE, token, cookieOptions(request))
   return res
 }

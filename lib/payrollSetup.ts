@@ -2,6 +2,7 @@ import history from './payrollHistory.json'
 import type { Rec } from './modules'
 import type { Data } from './seed'
 import { DEFAULT_RATE, PAY_SITES, slug } from './payroll'
+import { companyIdOf, DEFAULT_COMPANY_ID, normalizeCompanyId } from './tenant'
 
 type HistoryRow = { period: string; employee: string; bankAccount: string; site: string; days: number; rate: number; ph: number; rest: number; sick: number; annual: number; deductions: number; net: number }
 
@@ -16,33 +17,52 @@ const PAY_DEFAULTS: Record<string, string> = {
  *  Afterwards the users own the records — a guard or site they delete through
  *  the app must stay deleted. (Before this guard existed, deleting "Willie
  *  O. Kenosi" or "Bosele Kotsedi" did nothing: every GET re-created their
- *  staff and deployment rows from the pay history.) */
-export function ensurePayrollSetup(data: Data): boolean {
+ *  staff and deployment rows from the pay history.)
+ *
+ *  MULTI-TENANT: scoped to `companyId` (default `port-sahara`). Port Sahara's
+ *  paid history + sites are imported ONLY for `port-sahara`. It never touches
+ *  another company's rows, never injects Port Sahara staff/payroll into other
+ *  tenants, and never wipes other companies' `settings`. */
+export function ensurePayrollSetup(data: Data, companyId: string = DEFAULT_COMPANY_ID): boolean {
   let changed = false
-  const settings = data.settings?.[0] || { id: 'company' }
+  const C = normalizeCompanyId(companyId)
+  const isPortSahara = C === DEFAULT_COMPANY_ID
+
+  const settingsList = (data.settings ||= [])
+  let settings = settingsList.find(s => companyIdOf(s) === C)
+  if (!settings) {
+    settings = { id: 'company', companyId: C }
+    settingsList.push(settings)
+    changed = true
+  }
   for (const [k, v] of Object.entries(PAY_DEFAULTS)) {
     if (settings[k] === undefined || settings[k] === '') { settings[k] = v; changed = true }
   }
-  data.settings = [settings]
+  // do NOT replace data.settings wholesale; other companies' settings are kept.
 
   // The bootstrap is one-time. `payrollSetupDone` is the durable marker; the
   // imported-rows check keeps older stores working before the flag is written.
   if (settings.payrollSetupDone === 'true') return changed
-  if ((data.payroll || []).some(r => String(r.source) === 'import')) {
+  if ((data.payroll || []).some(r => String(r.source) === 'import' && companyIdOf(r) === C)) {
+    settings.payrollSetupDone = 'true'
+    return true
+  }
+  if (!isPortSahara) {
     settings.payrollSetupDone = 'true'
     return true
   }
 
   const sites = (data.sites ||= [])
   for (const name of PAY_SITES) {
-    if (!sites.some(s => String(s.name) === name)) {
-      sites.push({ id: `site-pay-${slug(name)}`, name, client: '', location: '', guardsAssigned: 5, coverage: '24 hours', status: 'Covered' })
+    if (!sites.some(s => String(s.name) === name && companyIdOf(s) === C)) {
+      sites.push({ id: `site-pay-${slug(name)}`, name, client: '', location: '', guardsAssigned: 5, coverage: '24 hours', status: 'Covered', companyId: C })
       changed = true
     }
   }
 
   const staff = (data.staff ||= [])
-  const nums = staff.map(s => Number(/^PS-(\d+)/.exec(String(s.empNo))?.[1])).filter(Boolean)
+  const ownStaff = staff.filter(s => companyIdOf(s) === C)
+  const nums = ownStaff.map(s => Number(/^PS-(\d+)/.exec(String(s.empNo))?.[1])).filter(Boolean)
   let nextEmp = (nums.length ? Math.max(...nums) : 1000) + 1
   const people = new Map<string, { site: string; account: string }>()
   for (const h of history as HistoryRow[]) {
@@ -52,9 +72,9 @@ export function ensurePayrollSetup(data: Data): boolean {
     people.set(h.employee, cur)
   }
   for (const [name, info] of people) {
-    let rec = staff.find(s => String(s.name) === name)
+    let rec = ownStaff.find(s => String(s.name) === name)
     if (!rec) {
-      rec = { id: `staff-pay-${slug(name)}`, name, empNo: `PS-${nextEmp++}`, role: 'Security Guard', site: info.site, phone: '', startDate: '2025-05-01', status: 'Active', bankAccount: info.account, dailyRate: DEFAULT_RATE, payrollActive: 'Yes' }
+      rec = { id: `staff-pay-${slug(name)}`, name, empNo: `PS-${nextEmp++}`, role: 'Security Guard', site: info.site, phone: '', startDate: '2025-05-01', status: 'Active', bankAccount: info.account, dailyRate: DEFAULT_RATE, payrollActive: 'Yes', companyId: C }
       staff.push(rec)
       changed = true
     } else {
@@ -66,9 +86,9 @@ export function ensurePayrollSetup(data: Data): boolean {
 
   const dep = (data.deployment ||= [])
   for (const [name, info] of people) {
-    const rows = dep.filter(d => String(d.guard) === name)
+    const rows = dep.filter(d => String(d.guard) === name && companyIdOf(d) === C)
     if (!rows.length) {
-      dep.push({ id: `dep-pay-${slug(name)}`, guard: name, site: info.site, shiftPattern: 'Rotating 12h', from: '2025-05-01', status: 'Deployed' })
+      dep.push({ id: `dep-pay-${slug(name)}`, guard: name, site: info.site, shiftPattern: 'Rotating 12h', from: '2025-05-01', status: 'Deployed', companyId: C })
       changed = true
     } else if (rows.every(d => !d.site)) {
       rows[0].site = info.site; changed = true
@@ -76,11 +96,12 @@ export function ensurePayrollSetup(data: Data): boolean {
   }
 
   const payroll = (data.payroll ||= [])
-  const seen = new Set(payroll.map(r => `${r.source || 'manual'}|${r.period}|${r.employee}`))
+  const ownPayroll = payroll.filter(r => companyIdOf(r) === C)
+  const seen = new Set(ownPayroll.map(r => `${r.source || 'manual'}|${r.period}|${r.employee}`))
   for (const h of history as HistoryRow[]) {
     const key = `import|${h.period}|${h.employee}`
     if (seen.has(key)) continue
-    payroll.push({ id: `pay-${slug(h.employee)}-${h.period}`, ...h, hours: 0, sites: h.site, status: 'Paid', source: 'import' })
+    payroll.push({ id: `pay-${slug(h.employee)}-${h.period}`, ...h, hours: 0, sites: h.site, status: 'Paid', source: 'import', companyId: C })
     seen.add(key)
     changed = true
   }

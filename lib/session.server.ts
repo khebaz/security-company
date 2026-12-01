@@ -3,6 +3,7 @@ import { createHmac, randomBytes, timingSafeEqual as nodeTimingSafeEqual } from 
 import { promises as fs } from 'node:fs'
 import path from 'node:path'
 import { cookies } from 'next/headers'
+import { companyIdOf } from './tenant'
 
 export const PORTAL_COOKIE = 'ps_session'
 export const GUARD_COOKIE = 'ps_guard'
@@ -10,8 +11,9 @@ export const GUARD_COOKIE = 'ps_guard'
 /** Session lifetime (8 hours). */
 const MAX_AGE_SECONDS = 8 * 60 * 60
 
-export type PortalSession = { kind: 'portal'; name: string; email: string; role: string; mustChange?: boolean; sv?: number; exp: number }
-export type GuardSession = { kind: 'guard'; id: string; name: string; empNo: string; site: string; role: string; exp: number }
+/** Tenant is server-resolved; never trusted from a client. */
+export type PortalSession = { kind: 'portal'; name: string; email: string; role: string; mustChange?: boolean; sv?: number; exp: number; companyId?: string }
+export type GuardSession = { kind: 'guard'; id: string; name: string; empNo: string; site: string; role: string; exp: number; companyId?: string }
 export type AnySession = PortalSession | GuardSession
 
 let cachedSecret: string | null = null
@@ -92,9 +94,12 @@ export async function readPortalSession(): Promise<PortalSession | null> {
   try {
     const { readData } = await import('./fileStore')
     const data = await readData()
-    const users = Array.isArray(data.users) ? data.users : []
-    const u = users.find((x: any) => String(x.email ?? '').trim().toLowerCase() === String(payload.email ?? '').trim().toLowerCase())
-    if (!u || String(u.status || 'Active') !== 'Active') return null
+    const email = String(payload.email ?? '').trim().toLowerCase()
+    const pcid = String(payload.companyId ?? '').trim().toLowerCase()
+    // Scope to the caller's company; never trust a client-supplied tenant.
+    const { findCompanyUser, isActiveCompanyUser } = await import('./companyUsers')
+    const u = findCompanyUser(data, email, pcid || undefined)
+    if (!u || !isActiveCompanyUser(u)) return null
     const sv = Number(u.sessionVersion || 0)
     if (Number(payload.sv || 0) !== sv) return null
   } catch {

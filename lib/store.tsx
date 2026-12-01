@@ -44,7 +44,7 @@ type Ctx = {
   move: (slug: string, id: string, dir: -1 | 1) => void
   saveSettings: (patch: Record<string, string>) => void
   saveContent: (patch: Record<string, string>) => void
-  login: (email: string, password: string, totp?: string) => Promise<string | null>
+  login: (email: string, password: string, totp?: string, company?: string) => Promise<string | null>
   changePassword: (currentPassword: string, newPassword: string) => Promise<string | null>
   logout: () => Promise<void>
   submitQuote: (rec: Record<string, string | number>) => Promise<QuoteResult>
@@ -251,11 +251,11 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     mutate(d => log({ ...d, content: [{ ...(d.content?.[0] || { id: 'content', ...DEFAULT_CONTENT }), ...patch } as Rec] }, 'Updated', 'Website Content', 'Homepage copy'))
   }
 
-  const login: Ctx['login'] = async (email, password, totp?: string) => {
+  const login: Ctx['login'] = async (email, password, totp?: string, company?: string) => {
     try {
       const res = await fetch('/api/auth/login', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email, password, totp }),
+        body: JSON.stringify({ email, password, totp, company }),
       })
       const body = await res.json().catch(() => ({}))
       if (!res.ok) return body?.totpRequired ? 'TOTP_REQUIRED' : (body?.error || 'Incorrect email or password.')

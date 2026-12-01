@@ -40,7 +40,12 @@ function normalizeData(current: Data): { data: Data; changed: boolean } {
   let changed = false
   for (const key of Object.keys(seeded)) {
     if (key in current) continue
-    current[key] = key === 'settings' || key === 'content' ? seeded[key] : []
+    current[key] = key === 'settings' || key === 'content' || key === 'companies' ? seeded[key] : []
+    changed = true
+  }
+  // Phase 2: existing stores have no companies; backfill Port Sahara as first tenant.
+  if (!current.companies?.length) {
+    current.companies = seeded.companies
     changed = true
   }
   if (!current.settings?.length) {
