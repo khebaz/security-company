@@ -1,0 +1,63 @@
+# v0 sandbox internal files
+__v0_runtime_loader.js
+__v0_devtools.tsx
+__v0_jsx-dev-runtime.ts
+.snowflake/
+.v0-trash/
+.vercel/
+
+# Environment variables
+.env*.local
+
+# Common ignores
+node_modules
+.next/
+.next-verify/
+.DS_Store
+
+# runtime data store (contains credentials + PII) — never commit
+/data/store.json
+/data/store.backup.json
+/data/store.json.bak-*
+/data/*.bak-*
+/data/*.tmp
+/data/media/
+/data/backups/
+/data/.session-secret
+.env
+.env.local
+
+# runtime logs
+/logs/
+
+# build artifacts
+tsconfig.tsbuildinfo
+
+# server + tunnel logs / runtime artifacts
+dev.log
+prod*.log
+prod*.out
+prod*.err
+build.log
+build.err
+tsc.log
+cf*.out
+cf*.err
+cf*.log
+ops/public-url.txt
+keep-alive.*
+
+# locally downloaded RTSP gateway binary (go2rtc) + transcoder (ffmpeg)
+/tools/go2rtc/
+/tools/ffmpeg/
+
+# locally downloaded tunnel binaries (cloudflared, ngrok)
+/tools/cloudflared/
+/tools/ngrok*/
+
+# local helper binaries (cloudflared, ffmpeg, go2rtc, ngrok)
+tools/
+
+# runtime public links (change on every tunnel start)
+urls.txt
+ops/current-url.txt

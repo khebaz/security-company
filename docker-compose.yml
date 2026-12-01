@@ -1,0 +1,13 @@
+services:
+  app:
+    build: .
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    environment:
+      NODE_ENV: production
+      SESSION_SECRET: ${SESSION_SECRET:?Set SESSION_SECRET in .env}
+    volumes:
+      # Live data (store.json, backups, media, .session-secret) survives
+      # restarts and redeploys. Back this folder up regularly.
+      - ./data:/app/data

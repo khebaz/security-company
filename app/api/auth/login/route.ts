@@ -1,0 +1,89 @@
+import { NextResponse } from 'next/server'
+import { readData, writeData } from '@/lib/fileStore'
+import { verifyPassword, hashPassword, isPasswordHash, needsRehash } from '@/lib/password'
+import { createSessionToken, cookieOptions, PORTAL_COOKIE, timingSafeEqualStrings } from '@/lib/session.server'
+import { originCheck } from '@/lib/apiGuard.server'
+import { rateLimit, clientKey } from '@/lib/rateLimit'
+import { verifyTotp } from '@/lib/totp'
+import type { Rec } from '@/lib/modules'
+
+export const runtime = 'nodejs'
+export const dynamic = 'force-dynamic'
+
+const GENERIC = 'Incorrect email or password.'
+
+function auditEntry(user: string, action: string, detail: string) {
+  return { id: Math.random().toString(36).slice(2, 10), time: new Date().toISOString(), user, action, module: 'Authentication', detail }
+}
+
+export async function POST(request: Request) {
+  const csrf = originCheck(request)
+  if (csrf) return new NextResponse(csrf.body, { status: csrf.status })
+  if (!rateLimit(clientKey(request, 'login'), 10, 15 * 60 * 1000)) {
+    return NextResponse.json({ error: 'Too many sign-in attempts. Please wait a few minutes and try again.' }, { status: 429 })
+  }
+
+  let email = ''
+  let password = ''
+  let totp = ''
+  try {
+    const body = await request.json()
+    email = String(body?.email ?? '').trim().toLowerCase()
+    password = String(body?.password ?? '')
+    totp = String(body?.totp ?? '').replace(/\s+/g, '')
+  } catch {
+    return NextResponse.json({ error: 'Bad request' }, { status: 400 })
+  }
+  if (!email || !password) return NextResponse.json({ error: GENERIC }, { status: 401 })
+
+  const data = await readData()
+  const users = Array.isArray(data.users) ? (data.users as Rec[]) : []
+  const index = users.findIndex(u => String(u.email ?? '').trim().toLowerCase() === email)
+  if (index < 0) return NextResponse.json({ error: GENERIC }, { status: 401 })
+
+  const user = users[index]
+  const stored = String(user.passwordHash ?? user.password ?? '')
+  if (!stored) return NextResponse.json({ error: GENERIC }, { status: 401 })
+
+  let ok = false
+  const legacyPlaintext = !isPasswordHash(stored)
+  if (legacyPlaintext) ok = timingSafeEqualStrings(password, stored)
+  else ok = await verifyPassword(password, stored)
+
+  if (!ok) return NextResponse.json({ error: GENERIC }, { status: 401 })
+  if (user.status && user.status !== 'Active') {
+    return NextResponse.json({ error: 'This account is suspended. Please contact an administrator.' }, { status: 403 })
+  }
+
+  if (user.totpEnabled === 'true' && String(user.totpSecret || '')) {
+    if (!totp) return NextResponse.json({ error: 'Two-factor code required.', totpRequired: true }, { status: 401 })
+    if (!verifyTotp(String(user.totpSecret), totp)) return NextResponse.json({ error: 'Invalid two-factor code.', totpRequired: true }, { status: 401 })
+  }
+
+  // Migrate legacy plaintext passwords (and upgrade weak parameters) on sign-in.
+  if (legacyPlaintext || needsRehash(stored)) {
+    try {
+      users[index] = { ...user, passwordHash: await hashPassword(password) }
+      delete users[index].password
+      await writeData({
+        ...data,
+        users,
+        audit: [auditEntry(String(user.name), 'Signed in', String(user.email)), ...(data.audit || [])].slice(0, 300),
+      })
+    } catch {}
+  } else {
+    try {
+      await writeData({ ...data, audit: [auditEntry(String(user.name), 'Signed in', String(user.email)), ...(data.audit || [])].slice(0, 300) })
+    } catch {}
+  }
+
+  const name = String(user.name)
+  const role = String(user.role)
+  const mustChange = user.mustChangePassword === 'true'
+  const sv = Number(user.sessionVersion || 0)
+  const token = await createSessionToken({ kind: 'portal', name, email: String(user.email), role, mustChange, sv })
+
+  const res = NextResponse.json({ name, email: String(user.email), role, mustChange })
+  res.cookies.set(PORTAL_COOKIE, token, cookieOptions(request))
+  return res
+}
