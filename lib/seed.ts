@@ -23,5 +23,8 @@ export function seedData(): Data {
   d.company_users = []
   // Phase 3 subscription engine (additive; no payments; subscription billing separate from payroll).
   Object.assign(d, seedSubscriptionData())
+  // Phase 4 scaffolding (no provider chosen; no payments taken; legal placeholders NOT legal advice; no source exposure).
+  d.legal_acceptances = []
+  d.legal_docs = []
   return d
 }
