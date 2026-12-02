@@ -2,7 +2,7 @@
    Lists which module/page slugs each role may open. */
 export type Role = 'Administrator' | 'Operations Manager' | 'Control Room' | 'HR' | 'Finance' | ''
 
-const PAGES = ['control-room', 'site-monitoring', 'website', 'reports', 'users', 'settings', 'audit-logs', 'notifications', 'cctv'] as const
+const PAGES = ['control-room', 'site-monitoring', 'website', 'reports', 'users', 'settings', 'audit-logs', 'notifications', 'cctv', 'subscription-admin'] as const
 type Page = typeof PAGES[number]
 
 const MODULES = ['staff', 'clients', 'contracts', 'sites', 'deployment', 'rosters', 'attendance', 'shift-swaps', 'incidents', 'occurrence-book', 'visitors', 'gate-log', 'patrols', 'vehicles', 'timesheets', 'leave', 'holidays', 'equipment', 'uniforms', 'licences', 'training', 'payroll', 'invoices', 'expenses', 'messages', 'quotes', 'calls'] as const

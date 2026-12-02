@@ -14,8 +14,8 @@ import { createHmac, timingSafeEqual } from 'node:crypto'
 
 export const NOT_IMPLEMENTED = 'not_implemented' as const
 
-/** Chosen provider NAME; `none` = no online provider yet; `manual` = manual verification only. */
-export type PaymentProviderName = 'none' | 'manual' | 'stripe' | 'paypal' | 'unknown' | string
+/** Chosen provider NAME; `none` = no online provider yet; `manual` = manual verification only; `dpo-pay` = DPO Pay by Network (scaffold; not implemented without `CompanyToken`). */
+export type PaymentProviderName = 'none' | 'manual' | 'dpo-pay' | 'paypal' | 'stripe' | 'unknown' | string
 export const DEFAULT_PAYMENT_PROVIDER: PaymentProviderName = 'none'
 
 /** Subscription billing currency (Phase 3). */
