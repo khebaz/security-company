@@ -4,21 +4,21 @@ import { rateLimit, clientKey } from '@/lib/rateLimit'
 import { paymentProviderConfig, NOT_IMPLEMENTED } from '@/lib/payment'
 import { dpoPayConfig, dpoPayProvider, DPO_PAY_NAME } from '@/lib/dpoPay'
 import { paypalProvider, payPalConfig, PAYPAL_NAME } from '@/lib/paypal'
+import { startPayPalCheckout } from '@/lib/paymentsService.server'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 
 /**
- * Phase 4 checkout scaffolding.
+ * Start a payment checkout.
  *
- * **DPO Pay (`dpo-pay`):** calls `createToken` → `TransToken` → hosted
- * `https://secure.3gdirectpay.com/pay.asp?ID={TransToken}`. NOT charging yet;
- * NOT activating; NOTHING happens if `CompanyToken` (PAYMENT_SECRET_KEY) is
- * missing; `notImplemented`. Set `RedirectURL`+`BackURL` HTTPS + `BackURL`
- * webhook. `/api/payments/webhook` handles `pushPayments`. NOT source. No PCI.
+ * **PayPal:** the client only supplies the random `subscriptionId` +
+ * `companyId`; the server reads the plan price and creates the PayPal order.
+ * The response includes the PayPal approval URL. A client-supplied
+ * `amountMinor` is never trusted (it is rejected if inconsistent). Nothing is
+ * activated here.
  *
- * `none` → notImplemented; `manual` → manual; other → notImplemented. Nothing
- * charged; `activated:false`.
+ * **DPO Pay:** unchanged scaffold (no `CompanyToken` -> notImplemented).
  */
 export async function POST(request: Request) {
   const csrf = originCheck(request)
@@ -31,41 +31,77 @@ export async function POST(request: Request) {
   try { body = await request.json() } catch { body = {} }
 
   const cfg = paymentProviderConfig()
-  const amountMinor = Number(body.amountMinor)
-  if (!Number.isInteger(amountMinor) || amountMinor < 0) return NextResponse.json({ error: 'amountMinor must be non-negative integer minor units' }, { status: 400 })
+  const subscriptionId = String(body.subscriptionId ?? '').trim()
+  const companyId = String(body.companyId ?? '').trim()
 
-  const common = {
-    subscriptionId: String(body.subscriptionId ?? ''), companyId: String(body.companyId ?? ''), amountMinor,
-    currency: String(body.currency ?? cfg.subscriptionCurrency).toUpperCase(), pricingVersion: String(body.pricingVersion ?? ''),
-    successUrl: typeof body.successUrl === 'string' ? body.successUrl : undefined, cancelUrl: typeof body.cancelUrl === 'string' ? body.cancelUrl : undefined,
-    webhookUrl: typeof body.webhookUrl === 'string' ? body.webhookUrl : undefined, metadata: {},
+  // ---------- PayPal (real server-created order; exact subscription) ----------
+  if (cfg.name === PAYPAL_NAME) {
+    if (!subscriptionId || !companyId) {
+      return NextResponse.json(
+        { error: 'subscriptionId and companyId are required; the price is read from the stored plan.' },
+        { status: 400 },
+      )
+    }
+    const result = await startPayPalCheckout({ subscriptionId, companyId })
+    if (result.ok) {
+      return NextResponse.json({
+        provider: PAYPAL_NAME,
+        activated: false,
+        paid: false,
+        ...result,
+      })
+    }
+    if (result.code === 'not_found' || result.code === 'mismatch') {
+      return NextResponse.json({ provider: PAYPAL_NAME, ...result }, { status: 404 })
+    }
+    if (result.code === 'not_pending') {
+      return NextResponse.json({ provider: PAYPAL_NAME, ...result }, { status: 409 })
+    }
+    if (result.code === 'not_configured') {
+      // No secret: fixed-price hosted button is still payable, but activation is manual.
+      return NextResponse.json({
+        provider: PAYPAL_NAME,
+        sandbox: payPalConfig().sandbox,
+        activated: false,
+        paid: false,
+        canAutoActivate: false,
+        ...result,
+      })
+    }
+    return NextResponse.json({ provider: PAYPAL_NAME, ...result }, { status: 500 })
   }
 
-  // ---------- DPO Pay ----------
+  // ---------- DPO Pay (scaffold; no CompanyToken) ----------
+  const amountMinor = Number(body.amountMinor)
+  if (!Number.isInteger(amountMinor) || amountMinor < 0) {
+    return NextResponse.json({ error: 'amountMinor must be a non-negative integer in minor units' }, { status: 400 })
+  }
+  const common = {
+    subscriptionId, companyId, amountMinor,
+    currency: String(body.currency ?? cfg.subscriptionCurrency).toUpperCase(),
+    pricingVersion: String(body.pricingVersion ?? ''),
+    successUrl: typeof body.successUrl === 'string' ? body.successUrl : undefined,
+    cancelUrl: typeof body.cancelUrl === 'string' ? body.cancelUrl : undefined,
+    webhookUrl: typeof body.webhookUrl === 'string' ? body.webhookUrl : undefined,
+    metadata: {},
+  }
+
   if (cfg.name === DPO_PAY_NAME) {
     const provider = dpoPayProvider(dpoPayConfig(process.env, cfg))
     const result = await provider.createCheckout(common)
     const status = result.status === NOT_IMPLEMENTED ? 501 : 200
-    return NextResponse.json({ provider: DPO_PAY_NAME, sandbox: provider.sandbox, ...result, activated: false, message: 'DPO Pay scaffolding; nothing charged; subscription not activated' }, { status })
-  }
-
-  // ---------- PayPal fallback (provided link; not implemented; no charge; no activation) ----------
-  if (cfg.name === PAYPAL_NAME) {
-    const provider = paypalProvider(payPalConfig(process.env, cfg))
-    const result = await provider.createCheckout(common)
-    const status = result.status === NOT_IMPLEMENTED ? 501 : 200
-    return NextResponse.json({ provider: PAYPAL_NAME, sandbox: provider.sandbox, ...result, activated: false, message: 'PayPal scaffolding; provided link only; nothing charged; subscription not activated' }, { status })
+    return NextResponse.json({ provider: DPO_PAY_NAME, sandbox: provider.sandbox, ...result, activated: false }, { status })
   }
 
   // ---------- none / manual / other ----------
   const providerName = cfg.name
   let result: { status: string; [k: string]: unknown }
   if (providerName === 'manual') {
-    result = { status: 'manual', instructions: 'Manual payment; platform admin verifies; nothing charged; not activated.', reference: `SUB-${common.companyId}-${common.subscriptionId}` }
+    result = { status: 'manual', instructions: 'Manual payment; platform admin verifies; nothing charged; not activated.', reference: `SUB-${companyId}-${subscriptionId}` }
   } else if (providerName === 'none' || !cfg.providerSelected) {
     result = { status: NOT_IMPLEMENTED, reason: 'No payment provider selected.' }
   } else {
     result = { status: NOT_IMPLEMENTED, reason: `provider ${providerName} not implemented.` }
   }
-  return NextResponse.json({ provider: providerName, sandbox: cfg.sandbox, ...result, activated: false, message: 'nothing charged; subscription not activated' }, { status: result.status === NOT_IMPLEMENTED ? 501 : 200 })
+  return NextResponse.json({ provider: providerName, sandbox: cfg.sandbox, ...result, activated: false }, { status: result.status === NOT_IMPLEMENTED ? 501 : 200 })
 }

@@ -21,7 +21,7 @@ export const SUBSCRIPTION_EVENTS_KEY = 'subscription_events'
 export const SUBSCRIPTION_PAYMENTS_KEY = 'subscription_payments'
 export const PAYMENT_TRANSACTIONS_KEY = 'payment_transactions'
 
-export type TierId = '3months' | '6months' | '12months' | '24months'
+export type TierId = '3months' | '6months' | '12months' | '24months' | 'lifetime'
 
 export type SubscriptionStatus =
   | 'pending' | 'active' | 'expiring_soon' | 'grace' | 'expired'
@@ -30,7 +30,10 @@ export type SubscriptionStatus =
 export type SubscriptionPlan = {
   id: TierId
   name: string
-  durationMonths: 3 | 6 | 12 | 24
+  /** `0` for the one-off lifetime plan (no recurrence). */
+  durationMonths: 3 | 6 | 12 | 24 | 0
+  /** One-off payment, no expiry (stored with a far-future end date). */
+  lifetime: boolean
   amountMinor: Minor
   currency: 'USD'
   features: string[]
@@ -38,6 +41,9 @@ export type SubscriptionPlan = {
   websiteAddon: boolean // website add-on fee TBD; NOT priced here
   description: string
 }
+
+/** Far-future end date for a lifetime plan (never expires in practice). */
+export const LIFETIME_END_ISO = '9999-12-31T23:59:59.999Z'
 
 /** Suite-only features unlocked by every tier; identical across durations. */
 export const SUITE_FEATURES = [
@@ -54,10 +60,11 @@ export const WEBSITE_FEATURES = ['website', 'website-management', 'company-websi
 export const DEFAULT_GRACE_DAYS = 7
 export const REMINDER_DAYS = [30, 14, 7, 1] as const
 export const SUBSCRIPTION_PLANS: SubscriptionPlan[] = [
-  { id: '3months', name: '3 Months', durationMonths: 3, amountMinor: 2900, currency: USD, features: [...SUITE_FEATURES], suiteOnly: true, websiteAddon: false, description: '3-month access to the full Security Management Suite.' },
-  { id: '6months', name: '6 Months', durationMonths: 6, amountMinor: 5900, currency: USD, features: [...SUITE_FEATURES], suiteOnly: true, websiteAddon: false, description: '6-month access to the full Security Management Suite.' },
-  { id: '12months', name: '12 Months', durationMonths: 12, amountMinor: 9900, currency: USD, features: [...SUITE_FEATURES], suiteOnly: true, websiteAddon: false, description: '12-month access (popular) to the full Security Management Suite.' },
-  { id: '24months', name: '24 Months', durationMonths: 24, amountMinor: 19900, currency: USD, features: [...SUITE_FEATURES], suiteOnly: true, websiteAddon: false, description: '24-month access to the full Security Management Suite.' },
+  { id: '3months', name: '3 Months', durationMonths: 3, lifetime: false, amountMinor: 2900, currency: USD, features: [...SUITE_FEATURES], suiteOnly: true, websiteAddon: false, description: '3-month access to the full Security Management Suite.' },
+  { id: '6months', name: '6 Months', durationMonths: 6, lifetime: false, amountMinor: 5900, currency: USD, features: [...SUITE_FEATURES], suiteOnly: true, websiteAddon: false, description: '6-month access to the full Security Management Suite.' },
+  { id: '12months', name: '12 Months', durationMonths: 12, lifetime: false, amountMinor: 9900, currency: USD, features: [...SUITE_FEATURES], suiteOnly: true, websiteAddon: false, description: '12-month access (popular) to the full Security Management Suite.' },
+  { id: '24months', name: '24 Months', durationMonths: 24, lifetime: false, amountMinor: 19900, currency: USD, features: [...SUITE_FEATURES], suiteOnly: true, websiteAddon: false, description: '24-month access to the full Security Management Suite.' },
+  { id: 'lifetime', name: 'Lifetime', durationMonths: 0, lifetime: true, amountMinor: 50000, currency: USD, features: [...SUITE_FEATURES], suiteOnly: true, websiteAddon: false, description: 'One-off payment. Lifetime access to the full Security Management Suite; never expires.' },
 ]
 
 export type Subscription = {
@@ -143,6 +150,7 @@ export function formatMinor(minor: Minor, currency = USD): string {
 }
 
 export function monthlyEquivalentMinor(plan: SubscriptionPlan): number {
+  if (plan.lifetime || plan.durationMonths <= 0) return 0
   return Math.round(plan.amountMinor / plan.durationMonths)
 }
 
@@ -156,6 +164,7 @@ export function assertMinor(v: unknown): Minor {
 // ---------- lifecycle ----------
 
 export function computeEndDate(startIso: string, plan: SubscriptionPlan, extensionDays = 0): string {
+  if (plan.lifetime) return LIFETIME_END_ISO
   return addDaysUtc(addMonthsUtc(startIso, plan.durationMonths), extensionDays)
 }
 
@@ -188,6 +197,24 @@ export function createPendingSubscription(opts: {
 export function activateSubscription(sub: Subscription, nowIso: string = new Date().toISOString(), actor: SubscriptionEvent['actor'] = 'platform_admin'): Subscription {
   if (sub.status === 'cancelled' || sub.status === 'suspended') return sub // explicit
   return { ...sub, status: 'active', startDate: sub.startDate, endDate: sub.endDate, updatedAt: nowIso }
+}
+
+/**
+ * Server-side activation of a VERIFIED PAID subscription. Dates are reset from
+ * the payment time (or extended from the current end when still in access),
+ * so a payment made long after the `pending` request does not lose months.
+ * Lifetime plans get the far-future end date. Never deletes tenant data.
+ */
+export function activatePaidSubscription(
+  sub: Subscription,
+  nowIso: string = new Date().toISOString(),
+  actor: SubscriptionEvent['actor'] = 'system',
+): Subscription {
+  const plan = planById(sub.planId)
+  if (!plan) return sub
+  const base = hasAccess(sub, nowIso) ? sub.endDate : nowIso
+  const endDate = computeEndDate(base, plan, sub.extensionDays)
+  return { ...sub, status: 'active', startDate: base, endDate, updatedAt: nowIso, dataRetained: true }
 }
 
 /** Effective status given current server time. Does not mutate. */

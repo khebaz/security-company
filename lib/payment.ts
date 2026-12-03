@@ -132,6 +132,10 @@ export type VerifiedPaymentEvent = {
   status: PaymentStatus
   subscriptionId?: string
   companyId?: string
+  /** Provider order/checkout id (PayPal `order_id`). */
+  orderId?: string
+  /** Provider capture id (PayPal capture id). */
+  captureId?: string
   raw?: unknown
 }
 
@@ -142,7 +146,17 @@ export type CreateCheckoutInput = {
 export type CreateCheckoutResult =
   | { status: typeof NOT_IMPLEMENTED; reason: string }
   | { status: 'manual'; instructions: string; reference: string; manualChannels: ManualChannel[] }
-  | { status: 'ok'; checkoutUrl: string; checkoutSessionId: string }
+  | {
+      status: 'ok'
+      checkoutUrl: string
+      checkoutSessionId: string
+      /** `rest_order` = server-created order, verified amount/custom id; `hosted_button` = fixed-price link, needs matching. */
+      mode?: 'rest_order' | 'hosted_button'
+      hostedButtonId?: string
+      reference?: string
+      /** True only for a server-created order that the server can verify/capture. */
+      autoActivation?: boolean
+    }
 
 // ---------- provider interface ----------
 

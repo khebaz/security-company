@@ -61,3 +61,6 @@ tools/
 # runtime public links (change on every tunnel start)
 urls.txt
 ops/current-url.txt
+
+# CI workflow kept locally until the GitHub token has `workflow` scope
+.github/

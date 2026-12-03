@@ -26,5 +26,7 @@ export function seedData(): Data {
   // Phase 4 scaffolding (no provider chosen; no payments taken; legal placeholders NOT legal advice; no source exposure).
   d.legal_acceptances = []
   d.legal_docs = []
+  d.payment_intents = []
+  d.payment_events = []
   return d
 }

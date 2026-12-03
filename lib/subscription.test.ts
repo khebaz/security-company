@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
 import {
-  SUBSCRIPTION_PLANS, USD, DEFAULT_GRACE_DAYS, createPendingSubscription, activateSubscription,
+  SUBSCRIPTION_PLANS, USD, DEFAULT_GRACE_DAYS, createPendingSubscription, activateSubscription, activatePaidSubscription,
   effectiveStatus, hasAccess, hasFeature, websiteEnabled, renewSubscription, extendSubscription,
   cancelSubscription, suspendSubscription, setWebsiteEnabled, computeEndDate, addMonthsUtc, addDaysUtc,
   formatMinor, monthlyEquivalentMinor, assertMinor, planById, subscriptionForCompany, remindersDue,
@@ -17,17 +17,20 @@ function pending(plan: TierId = '12months', extra: Partial<Subscription> = {}): 
 }
 
 describe('pricing tiers (USD, integer minor units)', () => {
-  it('four tiers with exact prices and identical features', () => {
-    assert.equal(SUBSCRIPTION_PLANS.length, 4)
+  it('five tiers with exact prices and identical suite features', () => {
+    assert.equal(SUBSCRIPTION_PLANS.length, 5)
     const byId = Object.fromEntries(SUBSCRIPTION_PLANS.map(p => [p.id, p]))
     assert.equal(byId['3months'].amountMinor, 2900)   // $29
     assert.equal(byId['6months'].amountMinor, 5900)   // $59
     assert.equal(byId['12months'].amountMinor, 9900)  // $99
     assert.equal(byId['24months'].amountMinor, 19900) // $199
+    assert.equal(byId['lifetime'].amountMinor, 50000) // $500 once-off
     assert.equal(byId['3months'].durationMonths, 3)
     assert.equal(byId['6months'].durationMonths, 6)
     assert.equal(byId['12months'].durationMonths, 12)
     assert.equal(byId['24months'].durationMonths, 24)
+    assert.equal(byId['lifetime'].durationMonths, 0)
+    assert.equal(byId['lifetime'].lifetime, true)
     for (const p of SUBSCRIPTION_PLANS) {
       assert.equal(p.currency, USD)
       assert.ok(Number.isInteger(p.amountMinor))
@@ -39,8 +42,10 @@ describe('pricing tiers (USD, integer minor units)', () => {
   it('formats minor units; monthly equivalent; rejects non-integer', () => {
     assert.equal(formatMinor(2900), '$29.00')
     assert.equal(formatMinor(9900), '$99.00')
+    assert.equal(formatMinor(50000), '$500.00')
     assert.equal(monthlyEquivalentMinor(planById('12months')!), 825)
     assert.equal(monthlyEquivalentMinor(planById('3months')!), 967)
+    assert.equal(monthlyEquivalentMinor(planById('lifetime')!), 0)
     assert.throws(() => assertMinor(1.5))
     assert.throws(() => assertMinor(NaN))
     assert.equal(assertMinor(2900), 2900)
@@ -55,6 +60,23 @@ describe('server-controlled dates', () => {
     const sub = pending('12months')
     assert.equal(sub.endDate, '2027-12-01T00:00:00.000Z')
     assert.equal(computeEndDate(START, planById('3months')!, 5), '2027-03-06T00:00:00.000Z')
+  })
+  it('lifetime plan gets a far-future end date and stays active', () => {
+    const s = pending('lifetime')
+    assert.equal(s.status, 'pending')
+    assert.equal(s.amountMinor, 50000)
+    assert.equal(s.endDate, '9999-12-31T23:59:59.999Z')
+    const a = activateSubscription(s, '2026-12-02T00:00:00.000Z')
+    assert.equal(effectiveStatus(a, '2099-01-01T00:00:00.000Z'), 'active')
+    assert.ok(hasAccess(a, '2099-01-01T00:00:00.000Z'))
+  })
+  it('paid activation starts from payment time, not the pending request time', () => {
+    const s = createPendingSubscription({ id: 's-paid', companyId: C, planId: '3months', startIso: '2026-01-01T00:00:00.000Z' })
+    const a = activatePaidSubscription(s, '2026-03-15T12:00:00.000Z', 'system')
+    assert.equal(a.status, 'active')
+    assert.equal(a.startDate, '2026-03-15T12:00:00.000Z')
+    assert.equal(a.endDate, '2026-06-15T12:00:00.000Z')
+    assert.ok(hasAccess(a, '2026-03-16T00:00:00.000Z'))
   })
   it('creates pending (not active); not client-supplied', () => {
     const s = pending('3months')
@@ -155,7 +177,7 @@ describe('store access + seeding', () => {
   })
   it('seeds plans + empty runtime tables; no payments; no customer activation', () => {
     const d = seedSubscriptionData()
-    assert.equal(d.subscription_plans.length, 4)
+    assert.equal(d.subscription_plans.length, 5)
     assert.deepEqual(d.subscriptions, [])
     assert.deepEqual(d.subscription_events, [])
     assert.deepEqual(d.subscription_payments, [])
