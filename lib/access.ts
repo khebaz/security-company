@@ -1,8 +1,10 @@
 /* Role-based access for the admin portal.
-   Lists which module/page slugs each role may open. */
+   Lists which module/page slugs each role may open.
+   Subscription control is NOT here: it lives at /platform and is gated by a
+   separate platform-owner session, never by a company Administrator role. */
 export type Role = 'Administrator' | 'Operations Manager' | 'Control Room' | 'HR' | 'Finance' | ''
 
-const PAGES = ['control-room', 'site-monitoring', 'website', 'reports', 'users', 'settings', 'audit-logs', 'notifications', 'cctv', 'subscription-admin'] as const
+const PAGES = ['control-room', 'site-monitoring', 'website', 'reports', 'users', 'settings', 'audit-logs', 'notifications', 'cctv'] as const
 type Page = typeof PAGES[number]
 
 const MODULES = ['staff', 'clients', 'contracts', 'sites', 'deployment', 'rosters', 'attendance', 'shift-swaps', 'incidents', 'occurrence-book', 'visitors', 'gate-log', 'patrols', 'vehicles', 'timesheets', 'leave', 'holidays', 'equipment', 'uniforms', 'licences', 'training', 'payroll', 'invoices', 'expenses', 'messages', 'quotes', 'calls'] as const

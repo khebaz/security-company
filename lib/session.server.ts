@@ -7,6 +7,8 @@ import { companyIdOf } from './tenant'
 
 export const PORTAL_COOKIE = 'ps_session'
 export const GUARD_COOKIE = 'ps_guard'
+/** Separate cookie for the platform (subscription owner) portal. */
+export const PLATFORM_COOKIE = 'ps_platform'
 
 /** Session lifetime (8 hours). */
 const MAX_AGE_SECONDS = 8 * 60 * 60
@@ -14,7 +16,13 @@ const MAX_AGE_SECONDS = 8 * 60 * 60
 /** Tenant is server-resolved; never trusted from a client. */
 export type PortalSession = { kind: 'portal'; name: string; email: string; role: string; mustChange?: boolean; sv?: number; exp: number; companyId?: string }
 export type GuardSession = { kind: 'guard'; id: string; name: string; empNo: string; site: string; role: string; exp: number; companyId?: string }
-export type AnySession = PortalSession | GuardSession
+/**
+ * Platform-owner session. Completely separate from a company portal session:
+ * it is only issued for an active row in `platform_admins`, never for a company
+ * Administrator, and it is what the subscription-control portal uses.
+ */
+export type PlatformSession = { kind: 'platform'; name: string; email: string; role: string; sv?: number; exp: number }
+export type AnySession = PortalSession | GuardSession | PlatformSession
 
 let cachedSecret: string | null = null
 
@@ -32,7 +40,8 @@ async function getSecret(): Promise<string> {
     return cachedSecret
   }
 
-  const file = path.join(process.cwd(), 'data', '.session-secret')
+  const dataDir = process.env.DATA_DIR || 'data'
+  const file = path.resolve(process.cwd(), dataDir, '.session-secret')
   try {
     const stored = (await fs.readFile(file, 'utf8')).trim()
     if (stored.length >= 16) {
@@ -82,8 +91,13 @@ async function verify<T extends { exp: number }>(token: string | undefined): Pro
 export type SessionInput =
   | Omit<PortalSession, 'exp'>
   | Omit<GuardSession, 'exp'>
+  | Omit<PlatformSession, 'exp'>
 
 export async function createSessionToken(session: SessionInput): Promise<string> {
+  return sign({ ...session, exp: Date.now() + MAX_AGE_SECONDS * 1000 })
+}
+
+export async function createPlatformSessionToken(session: Omit<PlatformSession, 'exp'>): Promise<string> {
   return sign({ ...session, exp: Date.now() + MAX_AGE_SECONDS * 1000 })
 }
 
@@ -104,6 +118,29 @@ export async function readPortalSession(): Promise<PortalSession | null> {
     if (Number(payload.sv || 0) !== sv) return null
   } catch {
     // Fail open only on storage read errors would be risky; fail closed.
+    return null
+  }
+  return payload
+}
+
+/**
+ * Resolve the platform-owner session. Requires an active `platform_admins` row
+ * and a matching session version, so revoking/rotating an admin kills existing
+ * sessions. A company Administrator session never satisfies this.
+ */
+export async function readPlatformSession(): Promise<PlatformSession | null> {
+  const token = (await cookies()).get(PLATFORM_COOKIE)?.value
+  const payload = await verify<PlatformSession>(token)
+  if (!payload || payload.kind !== 'platform') return null
+  try {
+    const { readData } = await import('./fileStore')
+    const data = await readData()
+    const { findPlatformAdmin } = await import('./companyUsers')
+    const admin = findPlatformAdmin(data, payload.email)
+    if (!admin || String(admin.status || 'Active') !== 'Active') return null
+    const sv = Number(admin.sessionVersion || 0)
+    if (Number(payload.sv || 0) !== sv) return null
+  } catch {
     return null
   }
   return payload

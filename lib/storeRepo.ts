@@ -7,7 +7,7 @@ import { ensurePayrollSetup } from './payrollSetup'
 import { env } from './env'
 import { ensureSchema, getPool, hasDatabase } from './db'
 
-const DIR = path.join(process.cwd(), env.dataDir)
+const DIR = path.resolve(process.cwd(), env.dataDir)
 const FILE = path.join(DIR, 'store.json')
 const BAK = path.join(DIR, 'store.backup.json')
 const BACKUPS = path.join(DIR, 'backups')

@@ -11,6 +11,7 @@
     "test": "node --test \"lib/**/*.test.ts\"",
     "test:coverage": "node --test --experimental-test-coverage --test-coverage-lines=100 --test-coverage-branches=100 --test-coverage-functions=100 \"lib/**/*.test.ts\"",
     "reset-password": "node scripts/reset-password.mjs",
+    "grant-platform-admin": "node scripts/grant-platform-admin.mjs",
     "backup": "node scripts/backup.mjs",
     "db:migrate": "node scripts/db-migrate.mjs"
   },

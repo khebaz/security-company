@@ -60,6 +60,13 @@ export function isPlatformAdmin(data: Data, email: string): boolean {
   return list(data, PLATFORM_ADMINS).some(a => emailOf(a) === e && String(a.status || 'Active') === 'Active')
 }
 
+/** Find a platform admin row by email (case-insensitive). */
+export function findPlatformAdmin(data: Data, email: string): Rec | null {
+  const e = email.trim().toLowerCase()
+  if (!e) return null
+  return list(data, PLATFORM_ADMINS).find(a => emailOf(a) === e) ?? null
+}
+
 /** Active company user check. */
 export function isActiveCompanyUser(u: Rec | null): boolean {
   if (!u) return false
