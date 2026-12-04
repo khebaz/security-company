@@ -15,6 +15,10 @@ export type PlatformCompanyRow = {
   companyId: string
   companyName: string
   companyActive: boolean
+  companyDeactivated: boolean
+  companyStatus: string
+  licenseKey: string | null
+  licenseKeyIssuedAt: string | null
   subscriptionId: string | null
   planId: string | null
   planName: string
@@ -87,6 +91,10 @@ export type PlatformOverview = {
   recentNotifications: PlatformNotification[]
   activity: PlatformActivityItem[]
   stats: Record<string, PlatformCompanyStats>
+  /** Per-company audit trail, payment rows and all subscription versions. */
+  eventsByCompany: Record<string, Rec[]>
+  paymentsByCompany: Record<string, Rec[]>
+  subscriptionsByCompany: Record<string, Subscription[]>
 }
 
 function list(data: Data, key: string): Rec[] {
@@ -172,6 +180,9 @@ export function platformOverview(data: Data, nowIso: string = new Date().toISOSt
     .slice(0, 30)
 
   const stats: Record<string, PlatformCompanyStats> = {}
+  const eventsByCompany: Record<string, Rec[]> = {}
+  const paymentsByCompany: Record<string, Rec[]> = {}
+  const subscriptionsByCompany: Record<string, Subscription[]> = {}
   for (const row of rows) {
     const own = (key: string) =>
       list(data, key).filter(r => normalizeCompanyId(companyIdOf(r)) === row.companyId).length
@@ -182,6 +193,18 @@ export function platformOverview(data: Data, nowIso: string = new Date().toISOSt
       sites: own('sites'),
       incidents: own('incidents'),
     }
+    const byId = (cid: string) => cid === row.companyId
+    eventsByCompany[row.companyId] = list(data, 'subscription_events')
+      .filter(e => byId(normalizeCompanyId(String(e.companyId ?? ''))))
+      .sort((a, b) => Date.parse(String(b.at ?? '')) - Date.parse(String(a.at ?? '')))
+      .slice(0, 25)
+    paymentsByCompany[row.companyId] = list(data, 'payment_transactions')
+      .filter(p => byId(normalizeCompanyId(String(p.companyId ?? ''))))
+      .sort((a, b) => Date.parse(String(b.createdAt ?? '')) - Date.parse(String(a.createdAt ?? '')))
+      .slice(0, 25)
+    subscriptionsByCompany[row.companyId] = allSubs
+      .filter(s => byId(normalizeCompanyId(s.companyId)))
+      .sort((a, b) => Date.parse(b.createdAt ?? '') - Date.parse(a.createdAt ?? ''))
   }
 
   const activity: PlatformActivityItem[] = [
@@ -256,6 +279,9 @@ export function platformOverview(data: Data, nowIso: string = new Date().toISOSt
     recentNotifications: notifications,
     activity,
     stats,
+    eventsByCompany,
+    paymentsByCompany,
+    subscriptionsByCompany,
   }
 }
 
@@ -277,7 +303,13 @@ function toRow(
   return {
     companyId: cid,
     companyName: name,
-    companyActive: String(active || 'Active') === 'Active',
+    companyStatus: String(active || 'Active'),
+    // "Pending payment" is NOT a deactivated company; only an explicit
+    // platform deactivation (status "Inactive") should offer Reactivate.
+    companyDeactivated: String(active || 'Active') === 'Inactive',
+    companyActive: String(active || 'Active') !== 'Inactive',
+    licenseKey: sub?.licenseKey ?? null,
+    licenseKeyIssuedAt: sub?.licenseKeyIssuedAt ?? null,
     subscriptionId: sub?.id ?? null,
     planId: sub?.planId ?? null,
     planName: plan?.name ?? 'No subscription',

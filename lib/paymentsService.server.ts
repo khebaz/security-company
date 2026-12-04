@@ -18,6 +18,7 @@ import 'server-only'
 
 import { randomUUID } from 'node:crypto'
 import { mutateData, readData, type Data } from './fileStore'
+import { newLicenseKey } from './licenseKeys.ts'
 import { normalizeCompanyId } from './tenant'
 import {
   activatePaidSubscription,
@@ -406,7 +407,12 @@ export async function completePayPalOrder(input: {
       }
     }
 
-    const activated = activatePaidSubscription({ ...current, paymentId }, new Date().toISOString(), 'system')
+    const activatedAt = new Date().toISOString()
+    const activated = activatePaidSubscription({ ...current, paymentId }, activatedAt, 'system')
+    if (!activated.licenseKey) {
+      activated.licenseKey = newLicenseKey()
+      activated.licenseKeyIssuedAt = activatedAt
+    }
     replaceSubscription(d, activated)
     event(
       d,
@@ -555,11 +561,16 @@ export async function acceptPublicLegal(input: {
       .filter(t => String(t.reconciliation ?? '') !== 'amount_mismatch')
       .slice(-1)[0]
     if (pending.length === 0 && verifiedPayment && (current.status === 'pending' || current.status === 'payment_failed' || current.status === 'expired')) {
+      const activationAt = new Date().toISOString()
       const next = activatePaidSubscription(
         { ...current, paymentId: String(verifiedPayment.id) },
-        new Date().toISOString(),
+        activationAt,
         'system',
       )
+      if (!next.licenseKey) {
+        next.licenseKey = newLicenseKey()
+        next.licenseKeyIssuedAt = activationAt
+      }
       replaceSubscription(d, next)
       event(d, next, 'activated', 'Activated by system after verified payment and legal acceptance.')
       activated = true

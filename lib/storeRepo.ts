@@ -4,6 +4,7 @@ import path from 'node:path'
 import { randomBytes } from 'node:crypto'
 import { seedData, type Data } from './seed'
 import { ensurePayrollSetup } from './payrollSetup'
+import { ensureLicenseKeys } from './licenseKeys.ts'
 import { env } from './env'
 import { ensureSchema, getPool, hasDatabase } from './db'
 
@@ -56,7 +57,10 @@ function normalizeData(current: Data): { data: Data; changed: boolean } {
     changed = true
   }
   const payrollChanged = ensurePayrollSetup(current)
-  return { data: current, changed: changed || payrollChanged }
+  // Older stores have subscriptions but no licence keys. Issue them once,
+  // server-side, on the next read and persist the result.
+  const licenseChanged = ensureLicenseKeys(current)
+  return { data: current, changed: changed || payrollChanged || licenseChanged }
 }
 
 async function writeFileStore(data: Data): Promise<void> {

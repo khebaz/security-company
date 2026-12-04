@@ -76,6 +76,55 @@ describe('platform actions', () => {
     assert.equal((data[PLATFORM_NOTIFICATIONS_KEY] as unknown[]).length, 3)
   })
 
+  it('issues a licence key on activation and rotates it on request', () => {
+    const data = emptyData()
+    const first = applyPlatformAction(data, { action: 'activate', companyId: 'acme', planId: '6months' }, 'owner', NOW)
+    const key = first.licenseKey!
+    assert.match(key, /^SSMS-[A-Z2-9]{4}(-[A-Z2-9]{4}){3}$/)
+    const next = applyPlatformAction(data, { action: 'rotate_key', companyId: 'acme' }, 'owner', NOW)
+    assert.notEqual(next.licenseKey, key)
+    assert.equal(subs(data)[0].licenseKey, next.licenseKey)
+    assert.ok((data.subscription_events as unknown[]).some(e => (e as { type: string }).type === 'license_key_rotated'))
+  })
+
+  it('confirms a pending payment without resetting its dates', () => {
+    const data = emptyData()
+    applyPlatformAction(data, { action: 'activate', companyId: 'acme', planId: '6months' }, 'owner', NOW)
+    subs(data)[0].status = 'pending'
+    const before = subs(data)[0].endDate
+    const result = applyPlatformAction(data, { action: 'mark_paid', companyId: 'acme' }, 'owner', '2026-12-10T09:00:00.000Z')
+    assert.equal(result.status, 'active')
+    assert.equal(subs(data)[0].endDate, before)
+    assert.ok(subs(data)[0].licenseKey)
+  })
+
+  it('deactivates a company (revoking sessions) and restores it later', () => {
+    const data = emptyData()
+    data.company_users = [{ id: 'u1', email: 'admin@acme.test', companyId: 'acme', status: 'Active', role: 'Administrator', sessionVersion: 3 }] as Data['company_users']
+    applyPlatformAction(data, { action: 'activate', companyId: 'acme', planId: '3months' }, 'owner', NOW)
+    applyPlatformAction(data, { action: 'deactivate', companyId: 'acme' }, 'owner', NOW)
+    assert.equal(data.companies[0].status, 'Inactive')
+    assert.equal((data.company_users as unknown as Array<Record<string, unknown>>)[0].status, 'Inactive')
+    assert.equal((data.company_users as unknown as Array<Record<string, unknown>>)[0].sessionVersion, 4)
+    assert.equal(subs(data)[0].status, 'suspended')
+    applyPlatformAction(data, { action: 'activate_company', companyId: 'acme' }, 'owner', NOW)
+    assert.equal(data.companies[0].status, 'Active')
+    assert.equal((data.company_users as unknown as Array<Record<string, unknown>>)[0].status, 'Active')
+    assert.equal((data.company_users as unknown as Array<Record<string, unknown>>)[0].sessionVersion, 5)
+    assert.equal(subs(data)[0].status, 'active')
+  })
+
+  it('builds a subscription notice entirely on the server', () => {
+    const data = emptyData()
+    applyPlatformAction(data, { action: 'activate', companyId: 'acme', planId: '6months' }, 'owner', NOW)
+    applyPlatformAction(data, { action: 'notify_template', companyId: 'acme', template: 'renewal' }, 'owner', NOW)
+    const notice = (data[PLATFORM_NOTIFICATIONS_KEY] as Array<Record<string, unknown>>)[0]
+    assert.match(String(notice.subject), /Renewal reminder/)
+    assert.match(String(notice.body), /Acme Ltd/)
+    assert.match(String(notice.body), /2027-06-04/)
+    assert.throws(() => applyPlatformAction(data, { action: 'notify_template', companyId: 'acme', template: 'bogus' }, 'owner', NOW))
+  })
+
   it('rejects invalid plan and missing company', () => {
     const data = emptyData()
     assert.throws(() => applyPlatformAction(data, { action: 'activate', companyId: 'acme', planId: 'nope' }, 'owner', NOW))

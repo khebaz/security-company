@@ -9,7 +9,10 @@ export const dynamic = 'force-dynamic'
 export default async function PlatformDashboardPage() {
   const session = await readPlatformSession()
   const data = await readData()
-  const { rows, summary, activity, recentNotifications, stats } = platformOverview(data)
+  const {
+    rows, summary, activity, recentNotifications, stats,
+    eventsByCompany, paymentsByCompany, subscriptionsByCompany,
+  } = platformOverview(data)
 
   return (
     <PlatformConsole
@@ -22,6 +25,9 @@ export default async function PlatformDashboardPage() {
       notifications={recentNotifications}
       plans={SUBSCRIPTION_PLANS}
       updatedAt={new Date().toISOString()}
+      eventsByCompany={eventsByCompany}
+      paymentsByCompany={paymentsByCompany}
+      subscriptionsByCompany={subscriptionsByCompany}
     />
   )
 }

@@ -94,6 +94,11 @@ export type Subscription = {
   suspendedAt?: string
   /** audit links (Phase 4 fills payment ids; no payment here) */
   paymentId?: string | null
+  /** Server-generated tenant licence key; issued on activation, never client-supplied. */
+  licenseKey?: string
+  licenseKeyIssuedAt?: string
+  /** Set when platform deactivation put this subscription on hold. */
+  deactivatedByPlatform?: boolean
 }
 
 export type SubscriptionEvent = {

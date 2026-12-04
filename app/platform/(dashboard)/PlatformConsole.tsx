@@ -4,8 +4,9 @@ import { useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import {
-  Activity, Ban, Bell, CalendarPlus, ChevronRight, CircleDollarSign,
-  ExternalLink, Globe, Mail, Pause, Play, RefreshCw, Search, Send, ShieldCheck,
+  Activity, Ban, Bell, CalendarPlus, Check, ChevronRight, CircleDollarSign,
+  Copy, CreditCard, Download, ExternalLink, Globe, History, KeyRound, Mail,
+  Pause, Play, Power, RefreshCw, RotateCcw, Search, Send, ShieldCheck,
   Square, X, Zap,
 } from 'lucide-react'
 import type {
@@ -27,6 +28,9 @@ type Props = {
   notifications: PlatformNotification[]
   plans: SubscriptionPlan[]
   updatedAt: string
+  eventsByCompany: Record<string, Array<Record<string, unknown>>>
+  paymentsByCompany: Record<string, Array<Record<string, unknown>>>
+  subscriptionsByCompany: Record<string, Array<Record<string, unknown>>>
 }
 
 type ActionPayload = {
@@ -37,6 +41,7 @@ type ActionPayload = {
   subject?: string
   body?: string
   enabled?: boolean
+  template?: string
 }
 
 const money = (minor: number, currency = 'USD') =>
@@ -69,10 +74,13 @@ function isLive(status: string) {
 
 export default function PlatformConsole({
   ownerName, ownerEmail, rows, summary, stats, activity, notifications, plans, updatedAt,
+  eventsByCompany, paymentsByCompany, subscriptionsByCompany,
 }: Props) {
   const router = useRouter()
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [query, setQuery] = useState('')
+  const [statusFilter, setStatusFilter] = useState('all')
+  const [showKeys, setShowKeys] = useState(false)
   const [busy, setBusy] = useState<string | null>(null)
   const [toast, setToast] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -114,11 +122,51 @@ export default function PlatformConsole({
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase()
-    if (!q) return rows
-    return rows.filter(r =>
-      [r.companyName, r.companyId, r.planName, r.status].join(' ').toLowerCase().includes(q),
-    )
-  }, [rows, query])
+    const statusOk = (r: PlatformCompanyRow) => {
+      if (statusFilter === 'all') return true
+      if (statusFilter === 'live') return isLive(r.status)
+      if (statusFilter === 'needs-action') return ['pending', 'payment_failed', 'expired', 'grace', 'expiring_soon', 'none'].includes(r.status)
+      return r.status === statusFilter
+    }
+    return rows.filter(r => statusOk(r) && (!q ||
+      [r.companyName, r.companyId, r.planName, r.status, r.licenseKey ?? ''].join(' ').toLowerCase().includes(q)))
+  }, [rows, query, statusFilter])
+
+  const statusTabs = [
+    { id: 'all', label: 'All' },
+    { id: 'live', label: 'Live' },
+    { id: 'needs-action', label: 'Needs action' },
+    { id: 'pending', label: 'Pending' },
+    { id: 'active', label: 'Active' },
+    { id: 'suspended', label: 'Suspended' },
+    { id: 'expired', label: 'Expired' },
+    { id: 'none', label: 'No plan' },
+  ]
+
+  async function copyKey(key: string) {
+    try {
+      await navigator.clipboard.writeText(key)
+      setToast('Licence key copied to clipboard.')
+    } catch {
+      setError('Clipboard unavailable — select and copy the key manually.')
+    }
+  }
+
+  function exportCsv() {
+    const head = ['Company', 'Company ID', 'Company status', 'Plan', 'Subscription status', 'Amount USD', 'End date', 'Days left', 'Licence key']
+    const esc = (v: unknown) => `"${String(v ?? '').replace(/"/g, '""')}"`
+    const lines = [head.map(esc).join(','), ...filtered.map(r => [
+      r.companyName, r.companyId, r.companyStatus, r.planName, r.status,
+      r.amountMinor / 100, r.lifetime ? 'Lifetime' : r.endDate, r.daysRemaining ?? '', r.licenseKey ?? '',
+    ].map(esc).join(','))]
+    const url = URL.createObjectURL(new Blob([lines.join('\n')], { type: 'text/csv;charset=utf-8' }))
+    const a = document.createElement('a')
+    a.href = url
+    a.download = `ssms-companies-${new Date().toISOString().slice(0, 10)}.csv`
+    a.click()
+    URL.revokeObjectURL(url)
+    setToast(`Exported ${filtered.length} companies.`)
+  }
 
   async function run(payload: ActionPayload, key: string) {
     setBusy(key)
@@ -148,9 +196,12 @@ export default function PlatformConsole({
     { label: 'Active', value: summary.active, note: 'paid access', tone: 'good' },
     { label: 'Pending', value: summary.pending, note: 'awaiting payment', tone: 'info' },
     { label: 'Expiring', value: summary.expiringSoon, note: 'within a day', tone: 'warn' },
+    { label: 'Grace', value: summary.grace, note: 'past end date', tone: 'warn' },
+    { label: 'Expired', value: summary.expired, note: 'access ended', tone: 'bad' },
     { label: 'Suspended', value: summary.suspended, note: 'access on hold', tone: 'bad' },
     { label: 'No plan', value: summary.none, note: 'not subscribed', tone: 'muted' },
     { label: 'Verified revenue', value: money(summary.verifiedRevenueMinor), note: `${summary.verifiedPayments} payments` },
+    { label: 'Flagged payments', value: summary.flaggedPayments, note: 'needs review', tone: 'bad' },
   ]
 
   return (
@@ -190,6 +241,12 @@ export default function PlatformConsole({
             <button type="button" className="btn btn-sm" onClick={() => router.refresh()}>
               <RefreshCw size={14} /> Refresh
             </button>
+            <button type="button" className="btn btn-sm" onClick={exportCsv} disabled={filtered.length === 0}>
+              <Download size={14} /> Export CSV
+            </button>
+            <button type="button" className="btn btn-sm" onClick={() => setShowKeys(v => !v)}>
+              <KeyRound size={14} /> {showKeys ? 'Hide keys' : 'Reveal keys'}
+            </button>
             <Link className="btn btn-sm" href="/subscribe" target="_blank">
               <ExternalLink size={14} /> Public plans page
             </Link>
@@ -223,14 +280,27 @@ export default function PlatformConsole({
               </div>
               <div className="search" style={{ maxWidth: 260 }}>
                 <Search size={15} />
-                <input className="input" placeholder="Search company, plan or status…" value={query} onChange={e => setQuery(e.target.value)} aria-label="Search companies" />
+                <input className="input" placeholder="Search company, plan, status or key…" value={query} onChange={e => setQuery(e.target.value)} aria-label="Search companies" />
               </div>
+            </div>
+            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', padding: '0 20px 12px' }}>
+              {statusTabs.map(t => (
+                <button
+                  key={t.id}
+                  type="button"
+                  className={`btn btn-sm ${statusFilter === t.id ? 'btn-primary' : ''}`}
+                  onClick={() => setStatusFilter(t.id)}
+                >
+                  {t.label} <span className="muted">{rows.filter(r => t.id === 'all' || (t.id === 'live' ? isLive(r.status) : t.id === 'needs-action' ? ['pending', 'payment_failed', 'expired', 'grace', 'expiring_soon', 'none'].includes(r.status) : r.status === t.id)).length}</span>
+                </button>
+              ))}
             </div>
             <div style={{ overflowX: 'auto' }}>
               <table className="tbl">
                 <thead>
                   <tr>
                     <th>Company</th>
+                    <th>Licence key</th>
                     <th>Plan</th>
                     <th>Status</th>
                     <th>Amount</th>
@@ -252,6 +322,14 @@ export default function PlatformConsole({
                         </button>
                         <div className="muted" style={{ fontSize: 12 }}>{r.companyId}{r.companyActive ? '' : ' · inactive'}</div>
                       </td>
+                      <td>
+                        {r.licenseKey ? (
+                          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                            <code style={{ fontSize: 11.5, whiteSpace: 'nowrap' }}>{showKeys ? r.licenseKey : `${r.licenseKey.slice(0, 4)}-••••-••••-${r.licenseKey.slice(-4)}`}</code>
+                            <button type="button" className="btn btn-sm" title="Copy licence key" aria-label="Copy licence key" onClick={() => copyKey(r.licenseKey!)}><Copy size={12} /></button>
+                          </span>
+                        ) : <span className="muted">—</span>}
+                      </td>
                       <td>{r.planName}</td>
                       <td><span className={`pill ${pillClass(r.status)}`}>{r.status.replace(/_/g, ' ')}</span></td>
                       <td>{r.subscriptionId ? money(r.amountMinor, r.currency) : '—'}</td>
@@ -264,11 +342,28 @@ export default function PlatformConsole({
                               <Zap size={13} /> Activate
                             </button>
                           )}
+                          {(r.status === 'pending' || r.status === 'payment_failed') && (
+                            <button type="button" className="btn btn-sm" title="Confirm payment and activate (dates preserved)" disabled={busy === r.companyId} onClick={() => run({ action: 'mark_paid', companyId: r.companyId }, r.companyId)}>
+                              <Check size={13} /> Confirm paid
+                            </button>
+                          )}
                           {(r.status === 'paused' || r.status === 'suspended') && (
                             <button type="button" className="btn btn-sm" disabled={busy === r.companyId} onClick={() => run({ action: 'resume', companyId: r.companyId }, r.companyId)}>
                               <Play size={13} /> Resume
                             </button>
                           )}
+                          <button
+                            type="button"
+                            className="btn btn-sm"
+                            title={r.companyActive ? 'Deactivate company (signs users out, keeps data)' : 'Reactivate company'}
+                            disabled={busy === `company-${r.companyId}`}
+                            onClick={() => run(
+                              { action: r.companyActive ? 'deactivate' : 'activate_company', companyId: r.companyId },
+                              `company-${r.companyId}`,
+                            )}
+                          >
+                            <Power size={13} /> {r.companyActive ? 'Deactivate' : 'Reactivate'}
+                          </button>
                           {r.subscriptionId && isLive(r.status) && (
                             <button type="button" className="btn btn-sm" disabled={busy === r.companyId} onClick={() => run({ action: 'pause', companyId: r.companyId }, r.companyId)}>
                               <Pause size={13} /> Pause
@@ -281,7 +376,7 @@ export default function PlatformConsole({
                       </td>
                     </tr>
                   ))}
-                  {filtered.length === 0 && <tr><td colSpan={7} className="muted">No companies match.</td></tr>}
+                  {filtered.length === 0 && <tr><td colSpan={8} className="muted">No companies match.</td></tr>}
                 </tbody>
               </table>
             </div>
@@ -389,6 +484,7 @@ export default function PlatformConsole({
               {error && <div className="panel" style={{ padding: '10px 14px', marginBottom: 12, borderLeft: '4px solid var(--bad)', color: 'var(--bad)', fontSize: 13 }}>{error}</div>}
 
               <div className="pf-statgrid" style={{ marginBottom: 16 }}>
+                <Mini label="Company" value={selected.companyStatus} />
                 <Mini label="Subscription" value={selected.planName} />
                 <Mini label="Status" value={selected.status.replace(/_/g, ' ')} />
                 <Mini label="Amount" value={selected.subscriptionId ? money(selected.amountMinor) : '—'} />
@@ -404,6 +500,32 @@ export default function PlatformConsole({
                 <Mini label="Sites" value={String(stats[selected.companyId]?.sites ?? 0)} />
                 <Mini label="Open incidents" value={String(stats[selected.companyId]?.incidents ?? 0)} />
                 <Mini label="Data retained" value={selected.dataRetained ? 'Yes' : 'No'} />
+              </div>
+
+              <div className="panel" style={{ padding: '12px 14px', marginBottom: 18, borderLeft: '3px solid var(--accent, var(--info))' }}>
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
+                  <strong style={{ fontSize: 13.5, display: 'inline-flex', alignItems: 'center', gap: 7 }}>
+                    <KeyRound size={15} /> Licence key
+                  </strong>
+                  {selected.licenseKey && (
+                    <div style={{ display: 'flex', gap: 6 }}>
+                      <button type="button" className="btn btn-sm" onClick={() => copyKey(selected.licenseKey!)}><Copy size={13} /> Copy</button>
+                      <button
+                        type="button"
+                        className="btn btn-sm"
+                        disabled={busy === `rotate-${selected.companyId}`}
+                        title="Issue a new key; the old key stops working"
+                        onClick={() => { if (confirm('Rotate this licence key? The old key will no longer be valid.')) run({ action: 'rotate_key', companyId: selected.companyId }, `rotate-${selected.companyId}`) }}
+                      >
+                        <RotateCcw size={13} /> Rotate
+                      </button>
+                    </div>
+                  )}
+                </div>
+                <code style={{ display: 'block', marginTop: 8, fontSize: 15, letterSpacing: '.08em', wordBreak: 'break-all' }}>
+                  {selected.licenseKey || 'No key issued yet — activate a plan to issue one.'}
+                </code>
+                {selected.licenseKeyIssuedAt && <div className="pf-small" style={{ marginTop: 5 }}>Issued {clock(selected.licenseKeyIssuedAt)}</div>}
               </div>
 
               <h3 style={{ fontSize: 14, margin: '0 0 8px' }}>Activate or change plan</h3>
@@ -423,6 +545,15 @@ export default function PlatformConsole({
 
               <h3 style={{ fontSize: 14, margin: '0 0 8px' }}>Access controls</h3>
               <div className="pf-actions" style={{ marginBottom: 18 }}>
+                <button type="button" className="btn" disabled={!selected.subscriptionId || !['pending', 'payment_failed'].includes(selected.status) || busy === `paid-${selected.companyId}`} onClick={() => run({ action: 'mark_paid', companyId: selected.companyId }, `paid-${selected.companyId}`)}>
+                  <Check size={15} /> Confirm paid
+                </button>
+                <button type="button" className="btn" disabled={selected.companyActive === false || busy === `deactivate-${selected.companyId}`} onClick={() => { if (confirm('Deactivate this company? All its users will be signed out; data is retained.')) run({ action: 'deactivate', companyId: selected.companyId }, `deactivate-${selected.companyId}`) }}>
+                  <Power size={15} /> Deactivate
+                </button>
+                <button type="button" className="btn" disabled={selected.companyActive !== false || busy === `reactivate-${selected.companyId}`} onClick={() => run({ action: 'activate_company', companyId: selected.companyId }, `reactivate-${selected.companyId}`)}>
+                  <Power size={15} /> Reactivate
+                </button>
                 <button type="button" className="btn" disabled={!selected.subscriptionId || busy === `pause-${selected.companyId}`} onClick={() => run({ action: 'pause', companyId: selected.companyId }, `pause-${selected.companyId}`)}>
                   <Pause size={15} /> Pause
                 </button>
@@ -448,7 +579,66 @@ export default function PlatformConsole({
                 </button>
               </div>
 
-              <h3 style={{ fontSize: 14, margin: '0 0 8px' }}><Bell size={15} style={{ verticalAlign: -2 }} /> Notify this company</h3>
+              <h3 style={{ fontSize: 14, margin: '0 0 8px' }}><Bell size={15} style={{ verticalAlign: -2 }} /> Subscription notices (one click)</h3>
+              <p className="pf-small" style={{ margin: '0 0 8px' }}>Wording, dates and amounts are built on the server from stored subscription data.</p>
+              <div className="pf-actions" style={{ marginBottom: 18 }}>
+                {([
+                  ['activation', 'Activation notice', Check],
+                  ['payment', 'Payment reminder', CreditCard],
+                  ['renewal', 'Renewal reminder', RefreshCw],
+                  ['expiry', 'Expiry notice', Bell],
+                  ['suspension', 'Suspension notice', Ban],
+                ] as const).map(([template, label, Icon]) => (
+                  <button
+                    key={template}
+                    type="button"
+                    className="btn"
+                    disabled={busy === `tpl-${template}-${selected.companyId}`}
+                    onClick={() => run({ action: 'notify_template', companyId: selected.companyId, template }, `tpl-${template}-${selected.companyId}`)}
+                  >
+                    <Icon size={14} /> {label}
+                  </button>
+                ))}
+              </div>
+
+              <details style={{ marginBottom: 18 }}>
+                <summary style={{ cursor: 'pointer', fontSize: 13.5, fontWeight: 600, display: 'flex', alignItems: 'center', gap: 7 }}>
+                  <History size={15} /> Audit trail, payments &amp; plan history
+                </summary>
+                <div style={{ marginTop: 10, display: 'grid', gap: 10 }}>
+                  <div>
+                    <strong className="pf-small">Recent events</strong>
+                    {(eventsByCompany[selected.companyId] || []).length === 0
+                      ? <p className="pf-small">No events yet.</p>
+                      : (eventsByCompany[selected.companyId] || []).map((e, i) => (
+                        <div key={`${String(e.id)}-${i}`} className="pf-small" style={{ padding: '4px 0', borderBottom: '1px solid var(--line-2)' }}>
+                          <span className="muted">{clock(String(e.at ?? ''))}</span> · <strong>{String(e.type ?? 'event').replace(/_/g, ' ')}</strong> · {String(e.detail ?? '')}
+                        </div>
+                      ))}
+                  </div>
+                  <div>
+                    <strong className="pf-small">Payments</strong>
+                    {(paymentsByCompany[selected.companyId] || []).length === 0
+                      ? <p className="pf-small">No payment records yet.</p>
+                      : (paymentsByCompany[selected.companyId] || []).map((p, i) => (
+                        <div key={`${String(p.id)}-${i}`} className="pf-small" style={{ padding: '4px 0', borderBottom: '1px solid var(--line-2)' }}>
+                          <span className="muted">{clock(String(p.createdAt ?? ''))}</span> · <strong>{String(p.status ?? 'recorded')}</strong> · {money(Number(p.amountMinor) || 0)} · {String(p.provider ?? '')}
+                          {p.reconciliation ? ` · ${String(p.reconciliation)}` : ''}
+                        </div>
+                      ))}
+                  </div>
+                  <div>
+                    <strong className="pf-small">Plan history</strong>
+                    {(subscriptionsByCompany[selected.companyId] || []).map((s, i) => (
+                      <div key={`${String(s.id)}-${i}`} className="pf-small" style={{ padding: '4px 0', borderBottom: '1px solid var(--line-2)' }}>
+                        {String(s.planId ?? '')} · {String(s.status ?? '')} · created {clock(String(s.createdAt ?? ''))} · ends {day(String(s.endDate ?? ''))}
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              </details>
+
+              <h3 style={{ fontSize: 14, margin: '0 0 8px' }}><Bell size={15} style={{ verticalAlign: -2 }} /> Custom notification</h3>
               <div style={{ display: 'grid', gap: 8 }}>
                 <input className="input" value={subject} onChange={e => setSubject(e.target.value)} maxLength={160} placeholder="Subject" aria-label="Notification subject" />
                 <textarea className="input" value={body} onChange={e => setBody(e.target.value)} maxLength={4000} placeholder="Message shown in the tenant portal" aria-label="Notification message" />
