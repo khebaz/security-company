@@ -20,11 +20,11 @@ describe('pricing tiers (USD, integer minor units)', () => {
   it('five tiers with exact prices and identical suite features', () => {
     assert.equal(SUBSCRIPTION_PLANS.length, 5)
     const byId = Object.fromEntries(SUBSCRIPTION_PLANS.map(p => [p.id, p]))
-    assert.equal(byId['3months'].amountMinor, 2900)   // $29
-    assert.equal(byId['6months'].amountMinor, 5900)   // $59
-    assert.equal(byId['12months'].amountMinor, 9900)  // $99
-    assert.equal(byId['24months'].amountMinor, 19900) // $199
-    assert.equal(byId['lifetime'].amountMinor, 50000) // $500 once-off
+    assert.equal(byId['3months'].amountMinor, 10500)   // $105
+    assert.equal(byId['6months'].amountMinor, 21000)   // $210
+    assert.equal(byId['12months'].amountMinor, 42000)  // $420
+    assert.equal(byId['24months'].amountMinor, 84000) // $840
+    assert.equal(byId['lifetime'].amountMinor, 100000) // $1,000 once-off
     assert.equal(byId['3months'].durationMonths, 3)
     assert.equal(byId['6months'].durationMonths, 6)
     assert.equal(byId['12months'].durationMonths, 12)
@@ -40,15 +40,15 @@ describe('pricing tiers (USD, integer minor units)', () => {
     }
   })
   it('formats minor units; monthly equivalent; rejects non-integer', () => {
-    assert.equal(formatMinor(2900), '$29.00')
-    assert.equal(formatMinor(9900), '$99.00')
-    assert.equal(formatMinor(50000), '$500.00')
-    assert.equal(monthlyEquivalentMinor(planById('12months')!), 825)
-    assert.equal(monthlyEquivalentMinor(planById('3months')!), 967)
+    assert.equal(formatMinor(10500), '$105.00')
+    assert.equal(formatMinor(42000), '$420.00')
+    assert.equal(formatMinor(100000), '$1000.00')
+    assert.equal(monthlyEquivalentMinor(planById('12months')!), 3500)
+    assert.equal(monthlyEquivalentMinor(planById('3months')!), 3500)
     assert.equal(monthlyEquivalentMinor(planById('lifetime')!), 0)
     assert.throws(() => assertMinor(1.5))
     assert.throws(() => assertMinor(NaN))
-    assert.equal(assertMinor(2900), 2900)
+    assert.equal(assertMinor(10500), 10500)
   })
 })
 
@@ -64,7 +64,7 @@ describe('server-controlled dates', () => {
   it('lifetime plan gets a far-future end date and stays active', () => {
     const s = pending('lifetime')
     assert.equal(s.status, 'pending')
-    assert.equal(s.amountMinor, 50000)
+    assert.equal(s.amountMinor, 100000)
     assert.equal(s.endDate, '9999-12-31T23:59:59.999Z')
     const a = activateSubscription(s, '2026-12-02T00:00:00.000Z')
     assert.equal(effectiveStatus(a, '2099-01-01T00:00:00.000Z'), 'active')
@@ -81,7 +81,7 @@ describe('server-controlled dates', () => {
   it('creates pending (not active); not client-supplied', () => {
     const s = pending('3months')
     assert.equal(s.status, 'pending')
-    assert.equal(s.amountMinor, 2900)
+    assert.equal(s.amountMinor, 10500)
     assert.equal(s.currency, USD)
     assert.equal(s.graceDays, DEFAULT_GRACE_DAYS)
     assert.equal(s.dataRetained, true)
@@ -188,7 +188,7 @@ describe('store access + seeding', () => {
   })
   it('website features list is separate add-on; not priced here', () => {
     assert.ok((WEBSITE_FEATURES as readonly string[]).includes('website'))
-    assert.ok(!SUBSCRIPTION_PLANS.some(p => p.amountMinor !== 2900 && p.id === '3months'))
+    assert.ok(!SUBSCRIPTION_PLANS.some(p => p.amountMinor !== 10500 && p.id === '3months'))
     // no website add-on amount in plans
     assert.ok(SUBSCRIPTION_PLANS.every(p => !('websiteAmountMinor' in p)))
   })

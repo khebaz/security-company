@@ -68,8 +68,8 @@ describe('PayPal hosted buttons (confirmed owner mapping)', () => {
   it('reverse maps and amount maps are unique + consistent with plans', () => {
     assert.equal(paypalPlanForHostedButton('FRVTDV5QRWTJY'), 'lifetime')
     assert.equal(paypalPlanForHostedButton('unknown'), null)
-    assert.deepEqual(paypalHostedButtonForAmountMinor(50000), { planId: 'lifetime', buttonId: 'FRVTDV5QRWTJY' })
-    assert.deepEqual(paypalHostedButtonForAmountMinor(2900), { planId: '3months', buttonId: '8FW4QJVRK838E' })
+    assert.deepEqual(paypalHostedButtonForAmountMinor(100000), { planId: 'lifetime', buttonId: 'FRVTDV5QRWTJY' })
+    assert.deepEqual(paypalHostedButtonForAmountMinor(10500), { planId: '3months', buttonId: '8FW4QJVRK838E' })
     assert.equal(paypalHostedButtonForAmountMinor(1234), null)
     for (const plan of SUBSCRIPTION_PLANS) {
       assert.equal(PAYPAL_HOSTED_BUTTON_PRICES_MINOR[plan.id], plan.amountMinor)
@@ -273,7 +273,7 @@ describe('paypalProvider', () => {
   it('hosted fallback returns the fixed-price button and never claims auto activation', async () => {
     const cfg = payPalConfig({} as NodeJS.ProcessEnv)
     const p = paypalProvider(cfg)
-    const r = await p.createCheckout({ subscriptionId: 'sub-1', companyId: 'c', amountMinor: 2900, currency: 'USD' })
+    const r = await p.createCheckout({ subscriptionId: 'sub-1', companyId: 'c', amountMinor: 10500, currency: 'USD' })
     assert.equal(r.status, 'ok')
     if (r.status === 'ok') {
       assert.equal(r.mode, 'hosted_button')

@@ -26,7 +26,7 @@ describe('platform actions', () => {
     assert.equal(result.status, 'active')
     const sub = subs(data)[0]
     assert.equal(sub.planId, '6months')
-    assert.equal(sub.amountMinor, 5900)
+    assert.equal(sub.amountMinor, 21000)
     assert.equal(sub.startDate, NOW)
     assert.equal(sub.endDate, '2027-06-04T09:00:00.000Z')
     assert.equal((data.subscription_events as unknown[]).length, 1)

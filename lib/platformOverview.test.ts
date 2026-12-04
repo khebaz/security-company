@@ -59,16 +59,16 @@ describe('platform overview (all companies, including Port Sahara)', () => {
     const { summary } = platformOverview(
       dataWith({
         payment_transactions: [
-          { id: 'p1', provider: 'paypal', status: 'succeeded', amountMinor: 2900, currency: 'USD' },
-          { id: 'p2', provider: 'paypal', status: 'succeeded', amountMinor: 50000, currency: 'USD', reconciliation: 'amount_mismatch' },
-          { id: 'p3', provider: 'paypal', status: 'succeeded', amountMinor: 9900, currency: 'USD', reconciliation: 'unmatched_subscription' },
-          { id: 'p4', provider: 'paypal', status: 'failed', amountMinor: 2900, currency: 'USD' },
+          { id: 'p1', provider: 'paypal', status: 'succeeded', amountMinor: 10500, currency: 'USD' },
+          { id: 'p2', provider: 'paypal', status: 'succeeded', amountMinor: 100000, currency: 'USD', reconciliation: 'amount_mismatch' },
+          { id: 'p3', provider: 'paypal', status: 'succeeded', amountMinor: 42000, currency: 'USD', reconciliation: 'unmatched_subscription' },
+          { id: 'p4', provider: 'paypal', status: 'failed', amountMinor: 10500, currency: 'USD' },
         ],
       }),
       NOW,
     )
     assert.equal(summary.verifiedPayments, 1)
-    assert.equal(summary.verifiedRevenueMinor, 2900)
+    assert.equal(summary.verifiedRevenueMinor, 10500)
     assert.equal(summary.flaggedPayments, 2)
   })
 })

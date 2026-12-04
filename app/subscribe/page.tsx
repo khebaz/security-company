@@ -35,13 +35,13 @@ const PLAN_COPY: Record<string, { badge?: string; headline: string; points: stri
     points: ['Full suite for 3 months', 'Ideal for a single-site trial', 'No auto-renewal', 'Upgrade whenever you are ready'],
   },
   '6months': {
-    badge: 'Operational term',
+    badge: 'Most popular',
     headline: 'Six months to bed in the guard app, hourly reporting and payroll across a growing team without a year-long contract.',
     points: ['Full suite for 6 months', 'Covers a full seasonal cycle', 'Guard app + hourly proof', 'No auto-renewal'],
   },
   '12months': {
-    badge: 'Most popular',
-    headline: 'The standard choice for established security companies. One annual payment, the lowest monthly cost and a full year of uninterrupted operations.',
+    badge: 'Full-year term',
+    headline: 'A full year of the complete suite for established security companies that prefer a fixed annual commitment.',
     points: ['Full suite for 12 months', 'Lowest monthly equivalent', 'Budget once, run all year', 'Priority onboarding'],
   },
   '24months': {
@@ -111,7 +111,7 @@ function slugify(value: string) {
 export default function SubscribePage() {
   const { settings } = useStore()
   const { subscribe, pending } = useSubscribe()
-  const [planId, setPlanId] = useState('12months')
+  const [planId, setPlanId] = useState('6months')
   const [companySlug, setCompanySlug] = useState('')
   const [companyName, setCompanyName] = useState('')
   const [slugTouched, setSlugTouched] = useState(false)

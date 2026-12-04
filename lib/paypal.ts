@@ -49,20 +49,20 @@ export const DEFAULT_PAYPAL_PUBLIC_CLIENT_ID =
 
 /** Confirmed hosted button ids (owner-provided, 2026-12). */
 export const PAYPAL_HOSTED_BUTTONS: Record<string, string> = {
-  '3months': '8FW4QJVRK838E', // $29
-  '6months': '8XQXCWEJUY2L2', // $59
-  '12months': '6LA7N4L2N83CY', // $99
-  '24months': 'DHAX4UAWBA3ZE', // $199
-  lifetime: 'FRVTDV5QRWTJY', // $500 once-off
+  '3months': '8FW4QJVRK838E', // $105
+  '6months': '8XQXCWEJUY2L2', // $210
+  '12months': '6LA7N4L2N83CY', // $420
+  '24months': 'DHAX4UAWBA3ZE', // $840
+  lifetime: 'FRVTDV5QRWTJY', // $1,000 once-off
 }
 
 /** Price each hosted button is configured for (integer minor units). */
 export const PAYPAL_HOSTED_BUTTON_PRICES_MINOR: Record<string, number> = {
-  '3months': 2900,
-  '6months': 5900,
-  '12months': 9900,
-  '24months': 19900,
-  lifetime: 50000,
+  '3months': 10500,
+  '6months': 21000,
+  '12months': 42000,
+  '24months': 84000,
+  lifetime: 100000,
 }
 
 const BUTTON_BY_AMOUNT: Record<number, { planId: string; buttonId: string }> = Object.fromEntries(
