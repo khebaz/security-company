@@ -7,7 +7,7 @@
  */
 import type { Rec } from './modules'
 import type { Data } from './seed'
-import { normalizeCompanyId } from './tenant.ts'
+import { normalizeCompanyId, companyIdOf } from './tenant.ts'
 import { effectiveStatus, planById, type Subscription } from './subscription.ts'
 import { legalReady } from './legal.ts'
 
@@ -49,11 +49,44 @@ export type PlatformOverviewSummary = {
   flaggedPayments: number
 }
 
+export type PlatformNotification = {
+  id: string
+  companyId: string
+  companyName: string
+  subject: string
+  body: string
+  createdAt: string
+  createdBy: string
+  status: string
+}
+
+export type PlatformActivityItem = {
+  id: string
+  kind: 'subscription' | 'payment' | 'notification'
+  title: string
+  detail: string
+  companyId: string
+  companyName: string
+  at: string
+  tone: 'good' | 'warn' | 'bad' | 'info' | 'muted'
+}
+
+export type PlatformCompanyStats = {
+  users: number
+  staff: number
+  clients: number
+  sites: number
+  incidents: number
+}
+
 export type PlatformOverview = {
   rows: PlatformCompanyRow[]
   summary: PlatformOverviewSummary
   recentPayments: Rec[]
   recentEvents: Rec[]
+  recentNotifications: PlatformNotification[]
+  activity: PlatformActivityItem[]
+  stats: Record<string, PlatformCompanyStats>
 }
 
 function list(data: Data, key: string): Rec[] {
@@ -120,6 +153,85 @@ export function platformOverview(data: Data, nowIso: string = new Date().toISOSt
     return r === 'amount_mismatch' || r === 'unmatched_subscription'
   })
 
+  const nameOf = new Map(rows.map(r => [r.companyId, r.companyName]))
+  const notifications = list(data, 'platform_notifications')
+    .map(n => {
+      const cid = normalizeCompanyId(String(n.companyId ?? ''))
+      return {
+        id: String(n.id ?? ''),
+        companyId: cid,
+        companyName: nameOf.get(cid) ?? cid,
+        subject: String(n.subject ?? ''),
+        body: String(n.body ?? ''),
+        createdAt: String(n.createdAt ?? ''),
+        createdBy: String(n.createdBy ?? 'platform_admin'),
+        status: String(n.status ?? 'sent'),
+      }
+    })
+    .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt))
+    .slice(0, 30)
+
+  const stats: Record<string, PlatformCompanyStats> = {}
+  for (const row of rows) {
+    const own = (key: string) =>
+      list(data, key).filter(r => normalizeCompanyId(companyIdOf(r)) === row.companyId).length
+    stats[row.companyId] = {
+      users: own('company_users') + own('users'),
+      staff: own('staff'),
+      clients: own('clients'),
+      sites: own('sites'),
+      incidents: own('incidents'),
+    }
+  }
+
+  const activity: PlatformActivityItem[] = [
+    ...list(data, 'subscription_events').map(e => {
+      const cid = normalizeCompanyId(String(e.companyId ?? ''))
+      const type = String(e.type ?? 'event')
+      return {
+        id: String(e.id ?? ''),
+        kind: 'subscription' as const,
+        title: type.replace(/_/g, ' '),
+        detail: String(e.detail ?? ''),
+        companyId: cid,
+        companyName: nameOf.get(cid) ?? cid,
+        at: String(e.at ?? e.createdAt ?? ''),
+        tone: type === 'activated' || type === 'resumed' || type === 'renewed'
+          ? 'good' as const
+          : type === 'cancelled' || type === 'suspended' || type === 'paused'
+            ? 'warn' as const
+            : 'info' as const,
+      }
+    }),
+    ...payments.map(p => {
+      const cid = normalizeCompanyId(String(p.companyId ?? ''))
+      const status = String(p.status ?? 'recorded')
+      return {
+        id: String(p.id ?? ''),
+        kind: 'payment' as const,
+        title: `Payment ${status}`,
+        detail: `${String(p.provider ?? 'provider')} · ${(Number(p.amountMinor) || 0) / 100} ${String(p.currency ?? 'USD')}`,
+        companyId: cid,
+        companyName: nameOf.get(cid) ?? cid,
+        at: String(p.createdAt ?? p.settledAt ?? ''),
+        tone: status === 'succeeded' ? 'good' as const : 'bad' as const,
+      }
+    }),
+    ...notifications.map(n => ({
+      id: n.id,
+      kind: 'notification' as const,
+      title: n.subject,
+      detail: n.body,
+      companyId: n.companyId,
+      companyName: n.companyName,
+      at: n.createdAt,
+      tone: 'info' as const,
+    })),
+  ]
+    .filter(item => Number.isFinite(Date.parse(item.at)))
+    .sort((a, b) => Date.parse(b.at) - Date.parse(a.at))
+    .slice(0, 60)
+
   return {
     rows,
     summary: {
@@ -141,6 +253,9 @@ export function platformOverview(data: Data, nowIso: string = new Date().toISOSt
     },
     recentPayments: payments.slice(-20).reverse(),
     recentEvents: list(data, 'subscription_events').slice(-20).reverse(),
+    recentNotifications: notifications,
+    activity,
+    stats,
   }
 }
 

@@ -25,7 +25,7 @@ export type TierId = '3months' | '6months' | '12months' | '24months' | 'lifetime
 
 export type SubscriptionStatus =
   | 'pending' | 'active' | 'expiring_soon' | 'grace' | 'expired'
-  | 'renewed' | 'cancelled' | 'suspended' | 'payment_failed'
+  | 'renewed' | 'cancelled' | 'suspended' | 'paused' | 'payment_failed'
 
 export type SubscriptionPlan = {
   id: TierId
@@ -89,6 +89,9 @@ export type Subscription = {
   updatedAt: string
   renewedAt?: string
   cancelledAt?: string
+  /** Set while a platform admin has paid access on hold (resume shifts the end date by the pause). */
+  pausedAt?: string
+  suspendedAt?: string
   /** audit links (Phase 4 fills payment ids; no payment here) */
   paymentId?: string | null
 }
@@ -219,7 +222,7 @@ export function activatePaidSubscription(
 
 /** Effective status given current server time. Does not mutate. */
 export function effectiveStatus(sub: Subscription, nowIso: string = new Date().toISOString()): SubscriptionStatus {
-  if (sub.status === 'cancelled' || sub.status === 'suspended' || sub.status === 'payment_failed' || sub.status === 'pending') return sub.status
+  if (sub.status === 'cancelled' || sub.status === 'suspended' || sub.status === 'paused' || sub.status === 'payment_failed' || sub.status === 'pending') return sub.status
   const now = parseIso(nowIso); const end = parseIso(sub.endDate)
   if (now == null || end == null) return sub.status
   if (sub.status === 'expired' || sub.status === 'renewed') {

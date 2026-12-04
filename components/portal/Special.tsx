@@ -64,6 +64,7 @@ export function Notifications() {
     ...(data.messages || []).filter(i => i.status === 'New').map(i => ({ k: i.id, icon: MessageSquare, tone: 'info', title: `New message from ${i.name}`, sub: String(i.subject), href: '/portal/messages' })),
     ...(data.quotes || []).filter(i => i.status === 'New').map(i => ({ k: i.id, icon: FileQuestion, tone: 'info', title: `New quote request from ${i.name}`, sub: `${i.service} · ${i.company || 'Private'}`, href: '/portal/quotes' })),
     ...(data['hourly-reports'] || []).filter(h => h.status === 'missed' || h.status === 'late' || h.status === 'unable').slice(0, 40).map(h => ({ k: `hourly-${h.id}`, icon: AlertTriangle, tone: h.status === 'missed' ? 'bad' : 'warn', title: `Hourly ${String(h.status)}: ${h.guardName || h.guard || 'guard'}`, sub: `${h.siteName || h.site || 'site'} · ${h.hourStartLocal || ''}`, href: '/portal/site-monitoring' })),
+    ...(data.platform_notifications || []).slice(-20).reverse().map(n => ({ k: `platform-${n.id}`, icon: MessageSquare, tone: 'info', title: String(n.subject || 'Message from platform'), sub: String(n.body || ''), href: '/portal/notifications' })),
   ]
   return (
     <>
