@@ -108,7 +108,7 @@ export default function PlatformConsole({
     if (!selected) return
     setPlanId(selected.planId || '6months')
     setError(null)
-    setSubject(`Update from Port Sahara platform team`)
+    setSubject(`Update from the Security Services Management Suite platform team`)
     setBody('')
   }, [selectedId]) // eslint-disable-line react-hooks/exhaustive-deps
 

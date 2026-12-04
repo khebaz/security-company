@@ -43,14 +43,14 @@ export async function GET(request: Request) {
 
   try {
     const result = await completePayPalOrder({ orderId })
-    if (result.ok) {
+    if (result.ok && !('notPaid' in result)) {
       params.set('subscriptionId', result.subscriptionId)
       params.set('companyId', result.companyId)
       params.set('state', result.activated ? 'active' : result.legalRequired ? 'legal' : 'paid')
       if (!result.activated && result.legalRequired) {
         params.set('reason', 'legal_required')
       }
-    } else {
+    } else if ('notPaid' in result) { params.set('state', result.cancelled ? 'cancelled' : 'pending'); params.set('reason', result.cancelled ? 'cancelled' : 'not_completed'); return seeOther('/subscribe/status?' + params.toString()) } else {
       params.set('state', 'error')
       params.set('reason', result.code)
     }

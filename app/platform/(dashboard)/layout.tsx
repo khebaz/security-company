@@ -6,7 +6,7 @@ import { readPlatformSession } from '@/lib/session.server'
 export const dynamic = 'force-dynamic'
 
 export const metadata: Metadata = {
-  title: 'Subscription Control | Security Management Suite',
+  title: 'Subscription Control | Security Services Management Suite',
   robots: { index: false, follow: false },
 }
 

@@ -60,11 +60,11 @@ export const WEBSITE_FEATURES = ['website', 'website-management', 'company-websi
 export const DEFAULT_GRACE_DAYS = 7
 export const REMINDER_DAYS = [30, 14, 7, 1] as const
 export const SUBSCRIPTION_PLANS: SubscriptionPlan[] = [
-  { id: '3months', name: '3 Months', durationMonths: 3, lifetime: false, amountMinor: 10500, currency: USD, features: [...SUITE_FEATURES], suiteOnly: true, websiteAddon: false, description: '3-month access to the full Security Management Suite.' },
-  { id: '6months', name: '6 Months', durationMonths: 6, lifetime: false, amountMinor: 21000, currency: USD, features: [...SUITE_FEATURES], suiteOnly: true, websiteAddon: false, description: '6-month access to the full Security Management Suite.' },
-  { id: '12months', name: '12 Months', durationMonths: 12, lifetime: false, amountMinor: 42000, currency: USD, features: [...SUITE_FEATURES], suiteOnly: true, websiteAddon: false, description: '12-month access to the full Security Management Suite.' },
-  { id: '24months', name: '24 Months', durationMonths: 24, lifetime: false, amountMinor: 84000, currency: USD, features: [...SUITE_FEATURES], suiteOnly: true, websiteAddon: false, description: '24-month access to the full Security Management Suite.' },
-  { id: 'lifetime', name: 'Lifetime', durationMonths: 0, lifetime: true, amountMinor: 100000, currency: USD, features: [...SUITE_FEATURES], suiteOnly: true, websiteAddon: false, description: 'One-off payment. Lifetime access to the full Security Management Suite; never expires.' },
+  { id: '3months', name: '3 Months', durationMonths: 3, lifetime: false, amountMinor: 10500, currency: USD, features: [...SUITE_FEATURES], suiteOnly: true, websiteAddon: false, description: '3-month access to the full Security Services Management Suite.' },
+  { id: '6months', name: '6 Months', durationMonths: 6, lifetime: false, amountMinor: 21000, currency: USD, features: [...SUITE_FEATURES], suiteOnly: true, websiteAddon: false, description: '6-month access to the full Security Services Management Suite.' },
+  { id: '12months', name: '12 Months', durationMonths: 12, lifetime: false, amountMinor: 42000, currency: USD, features: [...SUITE_FEATURES], suiteOnly: true, websiteAddon: false, description: '12-month access to the full Security Services Management Suite.' },
+  { id: '24months', name: '24 Months', durationMonths: 24, lifetime: false, amountMinor: 84000, currency: USD, features: [...SUITE_FEATURES], suiteOnly: true, websiteAddon: false, description: '24-month access to the full Security Services Management Suite.' },
+  { id: 'lifetime', name: 'Lifetime', durationMonths: 0, lifetime: true, amountMinor: 100000, currency: USD, features: [...SUITE_FEATURES], suiteOnly: true, websiteAddon: false, description: 'One-off payment. Lifetime access to the full Security Services Management Suite; never expires.' },
 ]
 
 export type Subscription = {

@@ -48,7 +48,7 @@ export default function PlatformLoginPage() {
         <div className="auth-top">
           <div className="site-brand">
             <span className="logo-mark" aria-hidden="true">SM</span>
-            Security Management Suite
+            Security Services Management Suite (SSMS)
           </div>
           <span className="auth-live"><span className="auth-dot" />Platform control</span>
         </div>
@@ -79,7 +79,7 @@ export default function PlatformLoginPage() {
           <p className="auth-eyebrow"><ShieldCheck size={14} /> Platform owner access</p>
           <h1>Subscription control</h1>
           <p style={{ color: 'var(--muted)', margin: '0 0 26px' }}>
-            This is not the Port Sahara admin portal. Use a platform-owner account.
+            This is not a company portal. It is the developer-owned subscription control for the Security Services Management Suite.
           </p>
           <div style={{ display: 'grid', gap: 16 }}>
             <label className="field"><span>Platform email</span>

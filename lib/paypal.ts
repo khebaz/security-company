@@ -289,7 +289,7 @@ export async function createPayPalOrder(
         reference_id: truncate(input.subscriptionId, 60),
         custom_id: truncate(input.subscriptionId, 127),
         invoice_id: truncate(input.subscriptionId.replace(/[^A-Za-z0-9-]/g, ''), 127),
-        description: truncate(input.description ?? 'Security Management Suite', 127),
+        description: truncate(input.description ?? 'Security Services Management Suite', 127),
         amount: {
           currency_code: currency,
           value: minorToPaypalAmount(input.amountMinor),
@@ -297,7 +297,7 @@ export async function createPayPalOrder(
       },
     ],
     application_context: {
-      brand_name: 'Security Management Suite',
+      brand_name: 'Security Services Management Suite',
       landing_page: 'LOGIN',
       shipping_preference: 'NO_SHIPPING',
       user_action: 'PAY_NOW',

@@ -169,7 +169,7 @@ export async function startPayPalCheckout(input: {
         companyId: sub.companyId,
         amountMinor: plan.amountMinor,
         currency: plan.currency,
-        description: `Security Management Suite — ${plan.name}`,
+        description: `Security Services Management Suite — ${plan.name}`,
         returnUrl: cfg.returnUrl
           ? `${cfg.returnUrl}${cfg.returnUrl.includes('?') ? '&' : '?'}subscription_id=${encodeURIComponent(sub.id)}&company_id=${encodeURIComponent(sub.companyId)}`
           : undefined,
@@ -222,7 +222,7 @@ export type CompletePayPalResult =
       paymentId: string
       pendingLegalDocs?: string[]
     }
-  | { ok: false; code: 'not_configured' | 'not_completed' | 'unmatched' | 'amount_mismatch' | 'error'; message: string }
+  | { ok: true; notPaid: true; cancelled: boolean; orderId: string; amountMinor: number; currency: string; subscriptionId?: string; companyId?: string; message: string } | { ok: false; code: 'not_configured' | 'not_completed' | 'unmatched' | 'amount_mismatch' | 'error'; message: string }
 
 function orderIsComplete(order: PayPalOrder): boolean {
   return String(order?.status ?? '').toUpperCase() === 'COMPLETED'
@@ -251,7 +251,7 @@ export async function completePayPalOrder(input: {
     return { ok: false, code: 'error', message: err instanceof Error ? err.message : 'PayPal capture failed.' }
   }
   if (!orderIsComplete(order)) {
-    return { ok: false, code: 'not_completed', message: `PayPal order is ${order.status ?? 'unknown'}, not COMPLETED.` }
+    return { ok: true, notPaid: true, cancelled: String(order.status ?? '').toUpperCase() === 'CANCELLED', orderId: input.orderId, amountMinor: 0, currency: '', message: `PayPal order is ${order.status ?? 'unknown'}, not COMPLETED; not paid; nothing activated.` }
   }
 
   const verified = paypalOrderToEvent(order, input.eventId ?? '')
@@ -472,7 +472,7 @@ export async function handlePayPalWebhook(
       fetchImpl,
       eventId: canonical.eventId,
     })
-    if (result.ok) {
+    if (result.ok && !('notPaid' in result)) {
       return {
         ok: true,
         verified: true,
@@ -481,7 +481,7 @@ export async function handlePayPalWebhook(
         subscriptionId: result.subscriptionId,
       }
     }
-    return { ok: false, code: 'error', message: result.message }
+    if ('notPaid' in result) { return { ok: true, verified: true, handled: 'recorded', activated: false, subscriptionId: result.subscriptionId }; } return { ok: false, code: 'error', message: result.message }
   }
 
   await mutateData(async d => {

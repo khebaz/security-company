@@ -6,10 +6,10 @@ import PWARegister from '@/components/PWARegister'
 import './globals.css'
 
 export const metadata: Metadata = {
-  title: 'Port Sahara Security | Gaborone, Botswana',
-  description: 'Private security company in Gaborone, Botswana. Guarding, mobile patrols, alarm response and event security for homes and businesses.',
-  applicationName: 'Port Sahara Security',
-  appleWebApp: { capable: true, title: 'Port Sahara', statusBarStyle: 'black-translucent' },
+  title: 'Security Services Management Suite (SSMS)',
+  description: 'Security Services Management Suite (SSMS) — hosted guard portal, site monitoring, rosters, payroll and invoicing for professional security companies.',
+  applicationName: 'Security Services Management Suite (SSMS)',
+  appleWebApp: { capable: true, title: 'SSMS', statusBarStyle: 'black-translucent' },
   icons: { icon: '/icon.svg', apple: '/pwa-192.png' },
 }
 

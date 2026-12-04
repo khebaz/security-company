@@ -44,7 +44,7 @@ export async function POST(request: Request) {
   if (!slug) return NextResponse.json({ error: 'company required' }, { status: 400 })
 
   const data = await readData()
-  const companyId = `company-${randomUUID()}`.slice(0, 24)
+  const existingCompany = ((data.companies as Rec[] | undefined) || []).find(c => String(c.slug ?? '').trim().toLowerCase() === slug || String(c.name ?? '').trim().toLowerCase() === companyName.trim().toLowerCase()); const companyId = existingCompany ? String(existingCompany.companyId ?? existingCompany.id) : `company-${randomUUID()}`.slice(0, 24)
   const subscriptionId = `sub-${randomUUID()}`
   const startIso = new Date().toISOString() // server-controlled; never client
   const websiteEnabled = body.websiteEnabled === true || body.websiteEnabled === 'true' // add-on price TBD
@@ -57,7 +57,7 @@ export async function POST(request: Request) {
 
   // Register a PENDING company so tenant scoping/listing is consistent. Not active, no users, no access.
   const existingSlugs = new Set(((data.companies as Rec[] | undefined) || []).map(c => String(c.slug)))
-  let finalSlug = slug
+  let finalSlug = slug; const existingBySlug = ((data.companies as Rec[] | undefined) || []).find(c => String(c.slug ?? '').trim().toLowerCase() === slug); if (existingBySlug) finalSlug = String(existingBySlug.slug ?? slug);
   if (existingSlugs.has(finalSlug)) finalSlug = `${slug}-${companyId.slice(-6)}`
 
   const event = subscriptionEvent({
@@ -72,7 +72,7 @@ export async function POST(request: Request) {
   const next = {
     ...data,
     companies: [
-      ...((data.companies as Rec[] | undefined) || []),
+      ...((data.companies as Rec[] | undefined) || []).filter(c => String(c.companyId ?? c.id ?? '') !== companyId),
       {
         id: companyId, companyId, slug: finalSlug, name: companyName,
         status: 'Pending payment', createdAt: startIso, subscriptionId, planId: plan.id,

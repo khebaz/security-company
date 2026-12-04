@@ -49,7 +49,7 @@ export default function CompanyLoginPage() {
       <div className="login-card">
         <div className="login-head">
           <BrandMark />
-          <div><strong>{company?.name || 'Company sign in'}</strong><small>{notFound ? 'Company not found' : `Security Management Suite · ${company?.name ?? slug}`}</small></div>
+          <div><strong>{company?.name || 'Company sign in'}</strong><small>{notFound ? 'Company not found' : `Security Services Management Suite · ${company?.name ?? slug}`}</small></div>
         </div>
         {notFound ? (
           <p className="muted">No company found for “{slug}”. <Link href="/portal/login">Go to sign in</Link>.</p>

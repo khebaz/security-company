@@ -2,9 +2,9 @@ import type { MetadataRoute } from 'next'
 
 export default function manifest(): MetadataRoute.Manifest {
   return {
-    name: 'Port Sahara Security',
-    short_name: 'Port Sahara',
-    description: 'Port Sahara Security — website, guard portal and admin portal.',
+    name: 'Security Services Management Suite',
+    short_name: 'SSMS',
+    description: 'Security Services Management Suite (SSMS) — guard portal, site monitoring, rosters, payroll and invoicing for security companies.',
     id: '/',
     start_url: '/',
     scope: '/',
@@ -19,7 +19,7 @@ export default function manifest(): MetadataRoute.Manifest {
     ],
     shortcuts: [
       { name: 'Guard Portal', url: '/guard/login' },
-      { name: 'Admin Portal', url: '/portal/login' },
+      { name: 'Subscription Portal', url: '/subscribe' },
     ],
   }
 }

@@ -92,7 +92,7 @@ export function buildCreateTokenXml(cfg: DpoPayConfig, input: CreateCheckoutInpu
     xmlTag('PaymentAmount', amount), xmlTag('PaymentCurrency', currency), xmlTag('CompanyRef', input.subscriptionId || input.companyId || ''),
     xmlTag('RedirectURL', input.successUrl || ''), xmlTag('BackURL', input.webhookUrl || ''), xmlTag('CompanyRefUnique', '0'), xmlTag('PTL', '5'),
     xmlTag('customerFirstName', ''), xmlTag('customerLastName', ''), xmlTag('customerEmail', input.metadata?.customerEmail || ''),
-    '</Transaction>', '<Services><Service>', xmlTag('ServiceType', '3854'), xmlTag('ServiceDescription', `Security Management Suite — ${input.metadata?.planId ?? 'subscription'}`), '</Service></Services>', '</API3G>',
+    '</Transaction>', '<Services><Service>', xmlTag('ServiceType', '3854'), xmlTag('ServiceDescription', `Security Services Management Suite — ${input.metadata?.planId ?? 'subscription'}`), '</Service></Services>', '</API3G>',
   ].join('')
 }
 

@@ -68,7 +68,7 @@ const FEATURES = [
 const FAQS = [
   {
     q: 'What exactly is included in every plan?',
-    a: 'Every duration unlocks the same complete Security Management Suite: guard app, hourly on-post reporting, site monitoring, rosters, attendance, incidents, patrols, clients, sites, contracts, payroll, invoices, expenses, quotes, reports, users, settings and audit logs. The only difference between plans is how long access lasts.',
+    a: 'Every duration unlocks the same complete Security Services Management Suite: guard app, hourly on-post reporting, site monitoring, rosters, attendance, incidents, patrols, clients, sites, contracts, payroll, invoices, expenses, quotes, reports, users, settings and audit logs. The only difference between plans is how long access lasts.',
   },
   {
     q: 'Does the subscription renew automatically?',
@@ -214,7 +214,7 @@ export default function SubscribePage() {
       <section className="sub-hero">
         <div className="wrap sub-hero-grid">
           <div>
-            <p className="eyebrow sub-eyebrow">Security Management Suite · SaaS</p>
+            <p className="eyebrow sub-eyebrow">Security Services Management Suite · SaaS</p>
             <h1>The operating system for a <em>serious security company.</em></h1>
             <p className="sub-lead">
               Run guards, sites, hourly on-post reports, rosters, payroll, clients and invoicing from one
