@@ -9,6 +9,11 @@ if (-not (Test-Path (Join-Path $repo '.next\BUILD_ID'))) {
 }
 New-Item -ItemType Directory -Force -Path (Join-Path $repo 'logs') | Out-Null
 $node = (Get-Command node).Source
-$line = '"' + $node + '" "node_modules\next\dist\bin\next" start -p 3100 > "logs\server.out.log" 2>&1'
+# Live data is in <repo>\data-live. `next start` keeps CWD at the repo root,
+# so DATA_DIR must be relative to here (unlike the standalone server scripts,
+# which chdir into .next/standalone and need ..\..\data-live).
+# Without this, the app silently falls back to the stale default `data` store:
+# no platform_admins, no subscriptions, and platform sign-in returns 401.
+$line = 'set DATA_DIR=data-live&& "' + $node + '" "node_modules\next\dist\bin\next" start -p 3100 > "logs\server.out.log" 2>&1'
 Start-Process -FilePath 'cmd.exe' -WindowStyle Hidden -WorkingDirectory $repo -ArgumentList '/c', $line
 Write-Output 'started next start on :3100'
