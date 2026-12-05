@@ -12,12 +12,7 @@ __v0_jsx-dev-runtime.ts
 # Common ignores
 node_modules
 .next/
-.next-verify/
-.next-old/
-.next-old*/
-.next-new*/
-.next-final/
-.next-clean/
+.next-*/
 .DS_Store
 
 # runtime data store (contains credentials + PII) — never commit

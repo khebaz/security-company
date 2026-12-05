@@ -16,7 +16,7 @@ import type {
   PlatformNotification,
   PlatformOverviewSummary,
 } from '@/lib/platformOverview'
-import type { SubscriptionPlan } from '@/lib/subscription'
+import { monthlyEquivalentMinor, type SubscriptionPlan } from '@/lib/subscription'
 
 type Props = {
   ownerName: string
@@ -222,6 +222,18 @@ export default function PlatformConsole({
         .pf-row-actions { display: flex; gap: 6px; }
         .pf-statgrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 10px; }
         .pf-small { font-size: 12px; color: var(--muted); }
+        .pf-shell .tbl th { position: sticky; top: 0; z-index: 1; background: var(--surface); }
+        .pf-shell .tbl tbody tr:hover { background: var(--surface-2); }
+        .pf-plans { display: grid; grid-template-columns: repeat(auto-fit, minmax(205px, 1fr)); gap: 12px; align-items: stretch; }
+        .pf-plan { position: relative; display: flex; flex-direction: column; min-height: 178px; padding: 15px 16px; border: 1px solid var(--line-2); border-radius: 14px; background: var(--surface-2); transition: transform .15s ease, box-shadow .15s ease, border-color .15s ease; }
+        .pf-plan:hover { transform: translateY(-2px); border-color: var(--line); box-shadow: 0 12px 30px rgba(0,0,0,.12); }
+        .pf-plan.popular { border-color: var(--good); box-shadow: inset 0 0 0 1px var(--good-bg); }
+        .pf-plan-badge { position: absolute; top: -9px; right: 12px; padding: 3px 9px; border-radius: 999px; background: var(--good); color: var(--surface); font-size: 10px; font-weight: 800; letter-spacing: .07em; text-transform: uppercase; }
+        .pf-plan-name { font-size: 14px; font-weight: 750; margin: 0; }
+        .pf-plan-price { font-size: 26px; font-weight: 800; letter-spacing: -.02em; line-height: 1.15; margin-top: 8px; }
+        .pf-plan-term { margin-top: 3px; font-size: 11.5px; color: var(--muted); }
+        .pf-plan-chips { display: flex; flex-wrap: wrap; gap: 5px; margin-top: auto; padding-top: 12px; border-top: 1px solid var(--line-2); }
+        .pf-plan-chip { font-size: 10.5px; line-height: 1.6; color: var(--muted); border: 1px solid var(--line-2); background: var(--surface); border-radius: 999px; padding: 1px 8px; }
       `}</style>
 
       <div style={{ display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between', gap: 16, flexWrap: 'wrap', marginBottom: 18 }}>
@@ -385,25 +397,35 @@ export default function PlatformConsole({
           <div className="panel" style={{ padding: 20 }}>
             <div className="panel-head" style={{ marginBottom: 12 }}>
               <div>
+                <p className="auth-eyebrow" style={{ margin: '0 0 4px' }}>Catalogue · server controlled</p>
                 <h2 style={{ margin: 0 }}>Plans &amp; marketing page</h2>
-                <span className="muted" style={{ fontSize: 13 }}>Identical features; duration only differs.</span>
+                <span className="muted" style={{ fontSize: 13 }}>Identical features — only the term and price differ. 6 Months is the default.</span>
               </div>
               <Link className="btn btn-sm btn-primary" href="/subscribe" target="_blank">
                 <ExternalLink size={14} /> Open public page
               </Link>
             </div>
-            <div className="pf-statgrid">
-              {plans.map(p => (
-                <div key={p.id} style={{ border: '1px solid var(--line-2)', borderRadius: 11, padding: '12px 14px', background: 'var(--surface-2)' }}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
-                    <strong style={{ fontSize: 14 }}>{p.name}</strong>
-                    <b>{money(p.amountMinor, p.currency)}</b>
-                  </div>
-                  <div className="pf-small" style={{ marginTop: 4 }}>
-                    {p.lifetime ? 'One-off · never expires' : `${p.durationMonths} months of full suite access`}
-                  </div>
-                </div>
-              ))}
+            <div className="pf-plans">
+              {plans.map(p => {
+                const popular = p.id === '6months'
+                return (
+                  <article key={p.id} className={`pf-plan ${popular ? 'popular' : ''}`}>
+                    {popular && <span className="pf-plan-badge">Most popular</span>}
+                    <h3 className="pf-plan-name">{p.name}</h3>
+                    <div className="pf-plan-price">{money(p.amountMinor, p.currency)}</div>
+                    <div className="pf-plan-term">
+                      {p.lifetime
+                        ? 'One-off payment · never expires'
+                        : `Fixed ${p.durationMonths}-month term · ${money(monthlyEquivalentMinor(p), p.currency)}/mo equivalent`}
+                    </div>
+                    <div className="pf-plan-chips">
+                      <span className="pf-plan-chip">{p.features.length} suite modules</span>
+                      <span className="pf-plan-chip">{p.lifetime ? 'Lifetime access' : 'Renew anytime'}</span>
+                      <span className="pf-plan-chip">Data retained</span>
+                    </div>
+                  </article>
+                )
+              })}
             </div>
             <p className="pf-small" style={{ margin: '12px 0 0' }}>
               Prices come from the server plan table. Customers pay on <Link href="/subscribe" target="_blank">/subscribe</Link>;
