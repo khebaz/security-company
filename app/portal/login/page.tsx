@@ -98,6 +98,7 @@ export default function LoginPage() {
             <button className="btn btn-primary btn-lg" type="submit" disabled={!email || !password || pending}>{pending ? 'Signing in…' : <>Sign in <ArrowRight size={17} /></>}</button>
           </div>
           <p style={{ marginTop: 16, fontSize: 13 }}><Link href="/portal/forgot-password" style={{ color: 'var(--sand-dark)', fontWeight: 600 }}>Forgot your password?</Link></p>
+          <p style={{ marginTop: 10, fontSize: 13 }}><Link href="/activate" style={{ color: 'var(--sand-dark)', fontWeight: 600 }}>New company? Activate your licence key →</Link></p>
           <p style={{ marginTop: 10, fontSize: 13.5 }}><Link href="/" style={{ color: 'var(--sand-dark)', fontWeight: 600 }}>← Back to website</Link></p>
         </form>
       </div>

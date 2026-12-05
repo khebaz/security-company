@@ -99,6 +99,8 @@ export type Subscription = {
   licenseKeyIssuedAt?: string
   /** Set when platform deactivation put this subscription on hold. */
   deactivatedByPlatform?: boolean
+  /** Set when the licence-key holder completed first-time company login setup. */
+  setupCompletedAt?: string
 }
 
 export type SubscriptionEvent = {

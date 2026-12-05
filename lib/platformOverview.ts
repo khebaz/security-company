@@ -19,6 +19,7 @@ export type PlatformCompanyRow = {
   companyStatus: string
   licenseKey: string | null
   licenseKeyIssuedAt: string | null
+  setupCompletedAt: string | null
   subscriptionId: string | null
   planId: string | null
   planName: string
@@ -310,6 +311,7 @@ function toRow(
     companyActive: String(active || 'Active') !== 'Inactive',
     licenseKey: sub?.licenseKey ?? null,
     licenseKeyIssuedAt: sub?.licenseKeyIssuedAt ?? null,
+    setupCompletedAt: sub?.setupCompletedAt ?? null,
     subscriptionId: sub?.id ?? null,
     planId: sub?.planId ?? null,
     planName: plan?.name ?? 'No subscription',

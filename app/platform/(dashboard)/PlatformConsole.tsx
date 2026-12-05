@@ -526,6 +526,13 @@ export default function PlatformConsole({
                   {selected.licenseKey || 'No key issued yet — activate a plan to issue one.'}
                 </code>
                 {selected.licenseKeyIssuedAt && <div className="pf-small" style={{ marginTop: 5 }}>Issued {clock(selected.licenseKeyIssuedAt)}</div>}
+                <div className="pf-small" style={{ marginTop: 6 }}>
+                  Company login setup: <strong>{selected.setupCompletedAt ? `done ${clock(selected.setupCompletedAt)}` : 'not done'}</strong>
+                  {' · '}<Link href="/activate" target="_blank">tenant setup page /activate</Link>
+                </div>
+                <div className="pf-small" style={{ marginTop: 4 }}>
+                  Give the key to the company: they enter it before login to create their Administrator, Operations Manager and Control Room accounts.
+                </div>
               </div>
 
               <h3 style={{ fontSize: 14, margin: '0 0 8px' }}>Activate or change plan</h3>

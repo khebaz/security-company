@@ -146,6 +146,12 @@ export function SubscriptionStatusClient({
               fixed-price PayPal button, an administrator must match the payment to your reference before activation.
             </p>
           ) : null}
+
+          <p style={{ fontSize: 13, borderTop: '1px solid #eee', paddingTop: 12 }}>
+            Once your subscription is active, the platform team will issue your licence key.
+            Use it at <Link href="/activate">Activate your company login</Link> to create your
+            Administrator, Operations Manager and Control Room accounts.
+          </p>
         </section>
       ) : !error ? (
         <p>Loading…</p>
