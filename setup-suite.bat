@@ -11,7 +11,8 @@ REM    - Checks/installs Node.js
 REM    - Installs missing npm dependencies
 REM    - Downloads Cloudflared if missing
 REM    - STOPS ONLY an existing next start app on :3100 (not Cloudflared)
-REM    - ALWAYS runs npm run build in production before starting
+REM    - ALWAYS runs the webpack production build before starting
+REM      (Turbopack builds are not supported by this Next 16 setup)
 REM    - Starts server on :3100
 REM    - Reuses existing Cloudflare tunnel, or starts one
 REM    - Saves public URL to urls.txt / ops\current-url.txt
@@ -136,8 +137,8 @@ if "%DEVMODE%"=="1" (
     powershell -NoProfile -Command "Start-Process -FilePath 'cmd.exe' -WindowStyle Minimized -ArgumentList '/k','cd /d ""%ROOT%"" && npm run dev -- -p %PORT%'"
 ) else (
     echo Production mode selected.
-    echo Running npm run build BEFORE npm run start...
-    call npm run build
+    echo Running webpack production build BEFORE npm run start...
+    call npm run build -- --webpack
     if errorlevel 1 (
         echo [X] Website build failed. Server was not started.
         pause
@@ -234,7 +235,7 @@ if not exist "%ROOT%ops" mkdir "%ROOT%ops"
     echo.
     echo NOTE:
     echo Cloudflare Quick Tunnel URLs may change when a new tunnel starts.
-    echo Production mode always runs npm run build before npm run start.
+    echo Production mode always runs the webpack build before npm run start.
 )
 
 > "%ROOT%ops\current-url.txt" echo !PUBLIC!
