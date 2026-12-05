@@ -14,12 +14,14 @@ node_modules
 .next/
 .next-verify/
 .next-old/
+.next-old*/
 .next-new*/
 .next-final/
 .DS_Store
 
 # runtime data store (contains credentials + PII) — never commit
 /data-live/
+/data-expiry/
 /data/store.json
 /data/store.backup.json
 /data/store.json.bak-*
