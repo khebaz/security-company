@@ -236,7 +236,7 @@ export default function PlatformConsole({
         .pf-plan-chip { font-size: 10.5px; line-height: 1.6; color: var(--muted); border: 1px solid var(--line-2); background: var(--surface); border-radius: 999px; padding: 1px 8px; }
       `}</style>
 
-      <div style={{ display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between', gap: 16, flexWrap: 'wrap', marginBottom: 18 }}>
+      <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 16, flexWrap: 'wrap', marginBottom: 18 }}>
         <div>
           <p className="auth-eyebrow" style={{ marginBottom: 6 }}>Platform owner · live control</p>
           <h1 style={{ margin: 0 }}>Subscription control</h1>
