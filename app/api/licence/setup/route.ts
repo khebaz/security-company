@@ -32,6 +32,9 @@ export async function POST(request: Request) {
   if (!claim) {
     return NextResponse.json({ error: 'That key is not valid or the subscription is not active yet.' })
   }
+  if (claim.expired) {
+    return NextResponse.json({ error: 'This licence has expired. Upgrade the subscription before creating accounts.', subscriptionExpired: true })
+  }
   if (claim.alreadySetup) {
     return NextResponse.json({ error: 'This company already has an Administrator. Use normal sign-in or password reset.' })
   }

@@ -18,7 +18,7 @@ import type { Rec } from './modules'
 import { hashPassword } from './password.ts'
 import { licenseKeyMatches } from './licenseKeys.ts'
 import { companyIdOf, normalizeCompanyId } from './tenant.ts'
-import { hasAccess, planById, subscriptionEvent, subscriptionForCompany, type Subscription } from './subscription.ts'
+import { licenceAllowsLogin, planById, subscriptionEvent, type Subscription } from './subscription.ts'
 
 export type Claim = {
   companyId: string
@@ -26,6 +26,8 @@ export type Claim = {
   subscription: Subscription
   planName: string
   alreadySetup: boolean
+  /** True once the paid licence period has ended (or is not yet active). */
+  expired: boolean
 }
 
 export type AccountInput = { name: string; email: string; password?: string }
@@ -48,7 +50,7 @@ export function claimByKey(data: Data, key: unknown, nowIso: string = new Date()
   const match = rows(data, 'subscriptions').find(s => licenseKeyMatches(raw, String(s.licenseKey ?? '')))
   if (!match) return null
   const sub = match as unknown as Subscription
-  if (!sub.id || !hasAccess(sub, nowIso)) return null
+  if (!sub.id) return null
   const cid = normalizeCompanyId(sub.companyId)
   const company = rows(data, 'companies').find(
     c => normalizeCompanyId(String(c.companyId ?? c.id ?? '')) === cid,
@@ -65,6 +67,7 @@ export function claimByKey(data: Data, key: unknown, nowIso: string = new Date()
     subscription: sub,
     planName: planById(sub.planId)?.name ?? String(sub.planId),
     alreadySetup: !!sub.setupCompletedAt || adminExists,
+    expired: !licenceAllowsLogin(sub, nowIso),
   }
 }
 
@@ -91,6 +94,7 @@ export async function createCompanyAccounts(
   input: { admin: AccountInput; opm?: AccountInput | null; control?: AccountInput | null },
   nowIso: string = new Date().toISOString(),
 ): Promise<CreatedAccount[]> {
+  if (claim.expired) throw new Error('This licence has expired. Upgrade the subscription before creating accounts.')
   if (claim.alreadySetup) throw new Error('This company already has an Administrator. Sign in or use password reset.')
   const where = (u: Rec) => normalizeCompanyId(companyIdOf(u)) === claim.companyId
   const existing = [...rows(data, 'company_users'), ...rows(data, 'users')].filter(where)

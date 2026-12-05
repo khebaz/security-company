@@ -250,6 +250,17 @@ export function hasAccess(sub: Subscription | null | undefined, nowIso: string =
   return st === 'active' || st === 'expiring_soon' || st === 'grace' || st === 'renewed'
 }
 
+/**
+ * Login entitlement. Stricter than `hasAccess`: the paid grace window keeps
+ * tenant DATA readable for support/renewal, but portal sign-in stops at the
+ * subscription end date. An expired key/subscription cannot authenticate.
+ */
+export function licenceAllowsLogin(sub: Subscription | null | undefined, nowIso: string = new Date().toISOString()): boolean {
+  if (!sub) return false
+  const st = effectiveStatus(sub, nowIso)
+  return st === 'active' || st === 'expiring_soon' || st === 'renewed'
+}
+
 export function hasFeature(sub: Subscription | null | undefined, feature: string, nowIso: string = new Date().toISOString()): boolean {
   return hasAccess(sub, nowIso) && !!sub && sub.features.includes(feature)
 }

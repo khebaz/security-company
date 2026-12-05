@@ -45,6 +45,8 @@ type Ctx = {
   saveSettings: (patch: Record<string, string>) => void
   saveContent: (patch: Record<string, string>) => void
   login: (email: string, password: string, totp?: string, company?: string) => Promise<string | null>
+  /** Pre-login subscription check; only used to offer Upgrade when access has expired. */
+  checkSubscription: (email: string, company?: string) => Promise<{ found: boolean; expired: boolean; status?: string; planId?: string; endDate?: string }>
   changePassword: (currentPassword: string, newPassword: string) => Promise<string | null>
   logout: () => Promise<void>
   submitQuote: (rec: Record<string, string | number>) => Promise<QuoteResult>
@@ -267,6 +269,22 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       return 'Could not reach the server. Please try again.'
     }
   }
+  const checkSubscription: Ctx['checkSubscription'] = async (email, company) => {
+    try {
+      const res = await fetch('/api/portal/subscription-status', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email, company }),
+      })
+      const body = await res.json().catch(() => ({}))
+      return {
+        found: Boolean(body.found), expired: Boolean(body.expired),
+        status: body.status, planId: body.planId, endDate: body.endDate,
+      }
+    } catch {
+      return { found: false, expired: false }
+    }
+  }
+
   const changePassword: Ctx['changePassword'] = async (currentPassword, newPassword) => {
     try {
       const res = await fetch('/api/auth/change-password', {
@@ -318,7 +336,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const settings = useMemo(() => ({ ...DEFAULT_SETTINGS, ...((data.settings?.[0] as any) || {}) }), [data.settings])
   const content = useMemo(() => ({ ...DEFAULT_CONTENT, ...((data.content?.[0] as any) || {}) }), [data.content])
 
-  const value: Ctx = { ready, data, session, guard, settings, content, add, update, remove, move, saveSettings, saveContent, login, changePassword, logout, submitQuote, submitHourly, refresh, toast, notify }
+  const value: Ctx = { ready, data, session, guard, settings, content, add, update, remove, move, saveSettings, saveContent, login, checkSubscription, changePassword, logout, submitQuote, submitHourly, refresh, toast, notify }
   return <StoreCtx.Provider value={value}>{children}{toast && <div className="toast" role="status">{toast}</div>}</StoreCtx.Provider>
 }
 

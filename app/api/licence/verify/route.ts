@@ -5,7 +5,7 @@ import { readPortalSession } from '@/lib/session.server'
 import { originCheck } from '@/lib/apiGuard.server'
 import { clientKey, rateLimit } from '@/lib/rateLimit'
 import { companyIdOf } from '@/lib/tenant'
-import { effectiveStatus, planById, subscriptionEvent, subscriptionForCompany } from '@/lib/subscription.ts'
+import { effectiveStatus, licenceAllowsLogin, planById, subscriptionEvent, subscriptionForCompany } from '@/lib/subscription.ts'
 import { licenseKeyMatches, maskLicenseKey } from '@/lib/licenseKeys.ts'
 
 export const runtime = 'nodejs'
@@ -41,6 +41,8 @@ export async function GET() {
     planName: plan?.name ?? null,
     status: sub ? effectiveStatus(sub) : 'none',
     endDate: sub?.endDate ?? null,
+    valid: licenceAllowsLogin(sub),
+    expired: !!sub && !licenceAllowsLogin(sub),
   })
 }
 
@@ -81,6 +83,9 @@ export async function POST(request: Request) {
 
   if (!ok) {
     return NextResponse.json({ ok: false, error: 'That key does not match this company. Check it with the platform team.' })
+  }
+  if (!licenceAllowsLogin(sub, now)) {
+    return NextResponse.json({ ok: false, subscriptionExpired: true, error: 'The key matches, but this licence has expired. Upgrade the subscription.' })
   }
   const plan = planById(sub!.planId)
   return NextResponse.json({

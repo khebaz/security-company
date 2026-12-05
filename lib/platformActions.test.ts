@@ -87,14 +87,15 @@ describe('platform actions', () => {
     assert.ok((data.subscription_events as unknown[]).some(e => (e as { type: string }).type === 'license_key_rotated'))
   })
 
-  it('confirms a pending payment without resetting its dates', () => {
+  it('confirms a pending payment and starts the licence period from activation', () => {
     const data = emptyData()
     applyPlatformAction(data, { action: 'activate', companyId: 'acme', planId: '6months' }, 'owner', NOW)
     subs(data)[0].status = 'pending'
     const before = subs(data)[0].endDate
     const result = applyPlatformAction(data, { action: 'mark_paid', companyId: 'acme' }, 'owner', '2026-12-10T09:00:00.000Z')
     assert.equal(result.status, 'active')
-    assert.equal(subs(data)[0].endDate, before)
+    assert.equal(subs(data)[0].startDate, '2026-12-10T09:00:00.000Z')
+    assert.notEqual(subs(data)[0].endDate, before)
     assert.ok(subs(data)[0].licenseKey)
   })
 

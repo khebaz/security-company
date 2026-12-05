@@ -14,6 +14,8 @@ node_modules
 .next/
 .next-verify/
 .next-old/
+.next-new*/
+.next-final/
 .DS_Store
 
 # runtime data store (contains credentials + PII) — never commit

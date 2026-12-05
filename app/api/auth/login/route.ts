@@ -7,6 +7,7 @@ import { rateLimit, clientKey } from '@/lib/rateLimit'
 import { verifyTotp } from '@/lib/totp'
 import { companyIdOf } from '@/lib/tenant'
 import { findCompanyUser, isActiveCompanyUser } from '@/lib/companyUsers'
+import { licenceAllowsLogin, subscriptionForCompany } from '@/lib/subscription.ts'
 import type { Rec } from '@/lib/modules'
 
 export const runtime = 'nodejs'
@@ -65,8 +66,21 @@ export async function POST(request: Request) {
     if (!verifyTotp(String(user.totpSecret), totp)) return NextResponse.json({ error: 'Invalid two-factor code.', totpRequired: true }, { status: 401 })
   }
 
-  // Migrate legacy plaintext passwords (and upgrade weak parameters) on sign-in.
+  // Paid access is tied to the company's subscription licence period. Once
+  // the end date passes, credentials stop working and the UI offers Upgrade.
   const companyId = companyIdOf(user)
+  const sub = subscriptionForCompany(data.subscriptions, companyId)
+  if (!licenceAllowsLogin(sub)) {
+    return NextResponse.json({
+      error: 'Your subscription has expired. Upgrade to continue signing in.',
+      subscriptionExpired: true,
+      companyId,
+      planId: sub?.planId ?? null,
+      endDate: sub?.endDate ?? null,
+    }, { status: 403 })
+  }
+
+  // Migrate legacy plaintext passwords (and upgrade weak parameters) on sign-in.
   if (legacyPlaintext || needsRehash(stored)) {
     try {
       if (index >= 0) {

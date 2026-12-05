@@ -25,7 +25,17 @@ export async function POST(request: Request) {
   const data = await readData()
   const claim = claimByKey(data, body.key)
   if (!claim) {
-    return NextResponse.json({ error: 'That key is not valid or the subscription is not active yet. Contact the platform team.' })
+    return NextResponse.json({ error: 'That key is not valid. Contact the platform team.' })
+  }
+  if (claim.expired) {
+    return NextResponse.json({
+      ok: false,
+      subscriptionExpired: true,
+      companyName: claim.companyName,
+      planName: claim.planName,
+      endDate: claim.subscription.endDate,
+      error: 'This licence has expired. Upgrade the subscription to continue.',
+    })
   }
   return NextResponse.json({
     ok: true,

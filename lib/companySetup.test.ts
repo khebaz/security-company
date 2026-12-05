@@ -32,7 +32,9 @@ describe('company licence-key onboarding', () => {
     assert.equal(claim.companyName, 'New Co')
     assert.equal(claim.alreadySetup, false)
     assert.equal(claimByKey(data, 'SSMS-AAAA-BBBB-CCCC-DDDD', NOW), null)
-    assert.equal(claimByKey(dataWith('pending'), KEY, NOW), null)
+    const pendingClaim = claimByKey(dataWith('pending'), KEY, NOW)
+    assert.ok(pendingClaim)
+    assert.equal(pendingClaim!.expired, true)
   })
 
   it('creates hashed admin/OPM/control accounts once and returns generated passwords once', async () => {

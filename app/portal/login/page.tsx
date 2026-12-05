@@ -2,12 +2,12 @@
 import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { AlertCircle, ArrowRight, Eye, EyeOff, KeyRound, Lock, Mail, ShieldCheck } from 'lucide-react'
+import { AlertCircle, ArrowRight, CreditCard, Eye, EyeOff, KeyRound, Lock, Mail, ShieldCheck } from 'lucide-react'
 import { useStore } from '@/lib/store'
 import BrandMark from '@/components/BrandMark'
 
 export default function LoginPage() {
-  const { ready, session, login, settings } = useStore()
+  const { ready, session, login, checkSubscription, settings } = useStore()
   const router = useRouter()
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
@@ -18,6 +18,7 @@ export default function LoginPage() {
   const [error, setError] = useState('')
   const [pending, setPending] = useState(false)
   const [clock, setClock] = useState('')
+  const [expired, setExpired] = useState(false)
 
   useEffect(() => {
     const tick = () => setClock(new Date().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', second: '2-digit' }))
@@ -28,13 +29,29 @@ export default function LoginPage() {
 
   useEffect(() => { if (ready && session) router.replace(session.mustChange ? '/portal/change-password' : '/portal') }, [ready, session, router])
 
+  // Only check subscription status for a plausible email; the result's sole
+  // purpose is to replace Sign in with Upgrade once the paid period has ended.
+  useEffect(() => {
+    setExpired(false)
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return
+    let cancelled = false
+    const t = window.setTimeout(async () => {
+      const info = await checkSubscription(email)
+      if (!cancelled && info.found && info.expired) setExpired(true)
+    }, 400)
+    return () => { cancelled = true; window.clearTimeout(t) }
+  }, [email, checkSubscription])
+
   const submit = async (e: React.FormEvent) => {
     e.preventDefault()
     setPending(true)
     const err = await login(email, password, totp)
     setPending(false)
     if (err === 'TOTP_REQUIRED') { setNeedTotp(true); setError('Enter the 6-digit code from your authenticator app.'); return }
-    if (err) setError(err)
+    if (err) {
+      if (/expired/i.test(err)) setExpired(true)
+      setError(err)
+    }
   }
 
   return (
@@ -74,28 +91,43 @@ export default function LoginPage() {
               <div style={{ position: 'relative' }}><Mail size={16} style={{ position: 'absolute', left: 12, top: 13, color: 'var(--faint)' }} />
                 <input className="input" style={{ paddingLeft: 38 }} type="email" autoComplete="username" value={email} onChange={e => { setEmail(e.target.value); setError(''); setNeedTotp(false) }} placeholder="you@company.co.bw" required /></div>
             </label>
-            <label className="field"><span>Password</span>
-              <div style={{ position: 'relative' }}><Lock size={16} style={{ position: 'absolute', left: 12, top: 13, color: 'var(--faint)' }} />
-                <input
-                  className="input"
-                  style={{ paddingLeft: 38, paddingRight: 44 }}
-                  type={show ? 'text' : 'password'}
-                  autoComplete="current-password"
-                  value={password}
-                  onChange={e => { setPassword(e.target.value); setError(''); setNeedTotp(false) }}
-                  onKeyUp={e => setCaps(e.getModifierState?.('CapsLock') || false)}
-                  onKeyDown={e => setCaps(e.getModifierState?.('CapsLock') || false)}
-                  required
-                />
-                <button type="button" className="row-btn" style={{ position: 'absolute', right: 5, top: 5 }} onClick={() => setShow(s => !s)} aria-label={show ? 'Hide password' : 'Show password'}>{show ? <EyeOff size={16} /> : <Eye size={16} />}</button></div>
-            </label>
-            {needTotp && <label className="field"><span>Authenticator code</span>
-              <div style={{ position: 'relative' }}><KeyRound size={16} style={{ position: 'absolute', left: 12, top: 13, color: 'var(--faint)' }} />
-                <input className="input" style={{ paddingLeft: 38 }} inputMode="numeric" autoComplete="one-time-code" value={totp} onChange={e => { setTotp(e.target.value.replace(/\D/g, '').slice(0, 6)); setError('') }} placeholder="123456" /></div>
-            </label>}
-            {caps && <p className="auth-caps">Caps Lock is on.</p>}
-            {error && <div className="field-error auth-error" role="alert"><AlertCircle size={15} />{error}</div>}
-            <button className="btn btn-primary btn-lg" type="submit" disabled={!email || !password || pending}>{pending ? 'Signing in…' : <>Sign in <ArrowRight size={17} /></>}</button>
+            {!expired ? (
+              <>
+                <label className="field"><span>Password</span>
+                  <div style={{ position: 'relative' }}><Lock size={16} style={{ position: 'absolute', left: 12, top: 13, color: 'var(--faint)' }} />
+                    <input
+                      className="input"
+                      style={{ paddingLeft: 38, paddingRight: 44 }}
+                      type={show ? 'text' : 'password'}
+                      autoComplete="current-password"
+                      value={password}
+                      onChange={e => { setPassword(e.target.value); setError(''); setNeedTotp(false) }}
+                      onKeyUp={e => setCaps(e.getModifierState?.('CapsLock') || false)}
+                      onKeyDown={e => setCaps(e.getModifierState?.('CapsLock') || false)}
+                      required
+                    />
+                    <button type="button" className="row-btn" style={{ position: 'absolute', right: 5, top: 5 }} onClick={() => setShow(s => !s)} aria-label={show ? 'Hide password' : 'Show password'}>{show ? <EyeOff size={16} /> : <Eye size={16} />}</button></div>
+                </label>
+                {needTotp && <label className="field"><span>Authenticator code</span>
+                  <div style={{ position: 'relative' }}><KeyRound size={16} style={{ position: 'absolute', left: 12, top: 13, color: 'var(--faint)' }} />
+                    <input className="input" style={{ paddingLeft: 38 }} inputMode="numeric" autoComplete="one-time-code" value={totp} onChange={e => { setTotp(e.target.value.replace(/\D/g, '').slice(0, 6)); setError('') }} placeholder="123456" /></div>
+                </label>}
+                {caps && <p className="auth-caps">Caps Lock is on.</p>}
+                {error && <div className="field-error auth-error" role="alert"><AlertCircle size={15} />{error}</div>}
+                <button className="btn btn-primary btn-lg" type="submit" disabled={!email || !password || pending}>{pending ? 'Signing in…' : <>Sign in <ArrowRight size={17} /></>}</button>
+              </>
+            ) : (
+              <div className="panel" style={{ padding: '14px', borderLeft: '4px solid var(--warn)' }}>
+                <strong style={{ fontSize: 14 }}>Subscription expired</strong>
+                <p className="muted" style={{ fontSize: 13, margin: '6px 0 12px' }}>
+                  This account&apos;s licence period has ended, so sign-in is paused. No company data was deleted.
+                  Renew to restore access immediately.
+                </p>
+                <Link className="btn btn-primary btn-lg" href="/subscribe" style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+                  <CreditCard size={16} /> Upgrade subscription
+                </Link>
+              </div>
+            )}
           </div>
           <p style={{ marginTop: 16, fontSize: 13 }}><Link href="/portal/forgot-password" style={{ color: 'var(--sand-dark)', fontWeight: 600 }}>Forgot your password?</Link></p>
           <p style={{ marginTop: 10, fontSize: 13 }}><Link href="/activate" style={{ color: 'var(--sand-dark)', fontWeight: 600 }}>New company? Activate your licence key →</Link></p>

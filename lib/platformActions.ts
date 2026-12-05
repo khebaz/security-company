@@ -326,9 +326,33 @@ export function applyPlatformAction(
     if (sub.status !== 'pending' && sub.status !== 'payment_failed') {
       throw new Error('Only an unpaid subscription can be confirmed paid here.')
     }
-    const next = issueKey({ ...activateSubscription(sub, nowIso), updatedAt: nowIso }, nowIso)
+    // Confirming payment starts the licence period NOW, so the paid term is
+    // counted from activation rather than from the original pending request.
+    const fresh = createPendingSubscription({
+      id: sub.id,
+      companyId: sub.companyId,
+      planId: sub.planId,
+      startIso: nowIso,
+      suiteOnly: sub.suiteOnly,
+      websiteEnabled: sub.websiteEnabled,
+      extensionDays: sub.extensionDays,
+    })
+    const next = issueKey({
+      ...sub,
+      ...fresh,
+      licenseKey: sub.licenseKey,
+      licenseKeyIssuedAt: sub.licenseKeyIssuedAt,
+      setupCompletedAt: sub.setupCompletedAt,
+      status: activateSubscription(fresh, nowIso).status,
+      createdAt: sub.createdAt,
+      updatedAt: nowIso,
+      cancelledAt: undefined,
+      pausedAt: undefined,
+      suspendedAt: undefined,
+      deactivatedByPlatform: undefined,
+    }, nowIso)
     saveSubscription(data, next)
-    pushEvent(data, next, 'activated', 'Marked paid and activated by platform admin (manual confirmation); dates preserved.', nowIso)
+    pushEvent(data, next, 'activated', 'Marked paid and activated by platform admin; licence period starts from this activation.', nowIso)
     sub = next
   } else if (action === 'deactivate') {
     setCompanyActive(data, companyId, false, nowIso)

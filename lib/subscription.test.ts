@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
 import {
   SUBSCRIPTION_PLANS, USD, DEFAULT_GRACE_DAYS, createPendingSubscription, activateSubscription, activatePaidSubscription,
-  effectiveStatus, hasAccess, hasFeature, websiteEnabled, renewSubscription, extendSubscription,
+  effectiveStatus, hasAccess, licenceAllowsLogin, hasFeature, websiteEnabled, renewSubscription, extendSubscription,
   cancelSubscription, suspendSubscription, setWebsiteEnabled, computeEndDate, addMonthsUtc, addDaysUtc,
   formatMinor, monthlyEquivalentMinor, assertMinor, planById, subscriptionForCompany, remindersDue,
   daysRemaining, seedSubscriptionData, subscriptionEvent, SUITE_FEATURES, WEBSITE_FEATURES,
@@ -108,6 +108,15 @@ describe('lifecycle status + access', () => {
     assert.ok(hasAccess(s, addDaysUtc(s.endDate, s.graceDays - 1))) // grace = access
     assert.ok(!hasAccess(s, addDaysUtc(s.endDate, s.graceDays + 1))) // expired = no access
     assert.ok(!hasAccess(null))
+  })
+  it('licence login stops at the end date (grace is data-only, not sign-in)', () => {
+    const s = activateSubscription(pending(), '2026-12-02T00:00:00.000Z')
+    assert.ok(licenceAllowsLogin(s, '2026-12-02T00:00:00.000Z'))
+    assert.ok(licenceAllowsLogin(s, addDaysUtc(s.endDate, -1)))
+    assert.ok(!licenceAllowsLogin(s, addDaysUtc(s.endDate, 1))) // grace: no login
+    assert.ok(!licenceAllowsLogin(s, addDaysUtc(s.endDate, s.graceDays + 1)))
+    assert.ok(!licenceAllowsLogin(pending()))
+    assert.ok(!licenceAllowsLogin(null))
   })
   it('expiring_soon within 1 day still has access', () => {
     const s = activateSubscription(pending(), '2026-12-02T00:00:00.000Z')
