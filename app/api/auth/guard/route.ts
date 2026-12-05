@@ -4,6 +4,7 @@ import { createSessionToken, cookieOptions, GUARD_COOKIE } from '@/lib/session.s
 import { originCheck } from '@/lib/apiGuard.server'
 import { rateLimit, clientKey } from '@/lib/rateLimit'
 import { companyIdOf } from '@/lib/tenant'
+import { licenceAllowsLogin, subscriptionForCompany } from '@/lib/subscription.ts'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -58,6 +59,11 @@ export async function POST(request: Request) {
   const site = String(g.site ?? '')
   const role = String(g.role ?? '')
   const companyId = companyIdOf(g)
+  // Guards are part of the paid suite too: no sign-in once the licence period
+  // has ended. Tenant data is retained for renewal.
+  if (!licenceAllowsLogin(subscriptionForCompany(data.subscriptions, companyId))) {
+    return NextResponse.json({ error: 'This company subscription has expired. Contact your administrator to renew.', subscriptionExpired: true }, { status: 403 })
+  }
   const token = await createSessionToken({ kind: 'guard', id, name, empNo: guardEmpNo, site, role, companyId })
 
   const res = NextResponse.json({ id, name, empNo: guardEmpNo, site, role, companyId })
