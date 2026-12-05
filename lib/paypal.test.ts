@@ -57,10 +57,10 @@ function orderBody(over: Record<string, unknown> = {}) {
 }
 
 describe('PayPal hosted buttons (confirmed owner mapping)', () => {
-  it('maps each plan to the correct button, including lifetime $500', () => {
-    assert.equal(paypalHostedButtonForPlan('3months'), '8FW4QJVRK838E')
-    assert.equal(paypalHostedButtonForPlan('6months'), '8XQXCWEJUY2L2')
-    assert.equal(paypalHostedButtonForPlan('12months'), '6LA7N4L2N83CY')
+  it('maps each plan to the correct button, including lifetime $1,000', () => {
+    assert.equal(paypalHostedButtonForPlan('3months'), '8XQXCWEJUY2L2')
+    assert.equal(paypalHostedButtonForPlan('6months'), '6LA7N4L2N83CY')
+    assert.equal(paypalHostedButtonForPlan('12months'), '8FW4QJVRK838E')
     assert.equal(paypalHostedButtonForPlan('24months'), 'DHAX4UAWBA3ZE')
     assert.equal(paypalHostedButtonForPlan('lifetime'), 'FRVTDV5QRWTJY')
     assert.equal(paypalHostedButtonForPlan('nope'), null)
@@ -69,7 +69,8 @@ describe('PayPal hosted buttons (confirmed owner mapping)', () => {
     assert.equal(paypalPlanForHostedButton('FRVTDV5QRWTJY'), 'lifetime')
     assert.equal(paypalPlanForHostedButton('unknown'), null)
     assert.deepEqual(paypalHostedButtonForAmountMinor(100000), { planId: 'lifetime', buttonId: 'FRVTDV5QRWTJY' })
-    assert.deepEqual(paypalHostedButtonForAmountMinor(10500), { planId: '3months', buttonId: '8FW4QJVRK838E' })
+    assert.deepEqual(paypalHostedButtonForAmountMinor(10500), { planId: '3months', buttonId: '8XQXCWEJUY2L2' })
+    assert.deepEqual(paypalHostedButtonForAmountMinor(42000), { planId: '12months', buttonId: '8FW4QJVRK838E' })
     assert.equal(paypalHostedButtonForAmountMinor(1234), null)
     for (const plan of SUBSCRIPTION_PLANS) {
       assert.equal(PAYPAL_HOSTED_BUTTON_PRICES_MINOR[plan.id], plan.amountMinor)
@@ -277,7 +278,7 @@ describe('paypalProvider', () => {
     assert.equal(r.status, 'ok')
     if (r.status === 'ok') {
       assert.equal(r.mode, 'hosted_button')
-      assert.equal(r.hostedButtonId, '8FW4QJVRK838E')
+      assert.equal(r.hostedButtonId, '8XQXCWEJUY2L2')
       assert.equal(r.autoActivation, false)
     }
     const bad = await p.createCheckout({ subscriptionId: 'sub-1', companyId: 'c', amountMinor: 1234, currency: 'USD' })

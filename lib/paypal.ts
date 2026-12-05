@@ -49,11 +49,12 @@ export const DEFAULT_PAYPAL_PUBLIC_CLIENT_ID =
 
 /** Confirmed hosted button ids (owner-provided, 2026-12). */
 export const PAYPAL_HOSTED_BUTTONS: Record<string, string> = {
-  '3months': '8FW4QJVRK838E', // $105
-  '6months': '8XQXCWEJUY2L2', // $210
-  '12months': '6LA7N4L2N83CY', // $420
-  '24months': 'DHAX4UAWBA3ZE', // $840
-  lifetime: 'FRVTDV5QRWTJY', // $1,000 once-off
+  // IDs confirmed against the owner's PayPal Payment Links list (2026-12-05).
+  '3months': '8XQXCWEJUY2L2', // $105 / 3 Months
+  '6months': '6LA7N4L2N83CY', // $210 / 6 Months
+  '12months': '8FW4QJVRK838E', // $420 / 12 Months
+  '24months': 'DHAX4UAWBA3ZE', // $840 / 24 Months
+  lifetime: 'FRVTDV5QRWTJY', // $1,000 / Life Time (one-off)
 }
 
 /** Price each hosted button is configured for (integer minor units). */

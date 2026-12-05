@@ -10,11 +10,11 @@ checkout; no PCI). Subscription billing is separate from company payroll.
 
 | Plan | Price | Hosted button id |
 |---|---|---|
-| 3 months | $29 | `8FW4QJVRK838E` |
-| 6 months | $59 | `8XQXCWEJUY2L2` |
-| 12 months | $99 | `6LA7N4L2N83CY` |
-| 24 months | $199 | `DHAX4UAWBA3ZE` |
-| lifetime | $500 once-off | `FRVTDV5QRWTJY` |
+| 3 Months | $105 | `8XQXCWEJUY2L2` |
+| 6 Months | $210 | `6LA7N4L2N83CY` |
+| 12 Months | $420 | `8FW4QJVRK838E` |
+| 24 Months | $840 | `DHAX4UAWBA3ZE` |
+| Life Time | $1,000 once-off | `FRVTDV5QRWTJY` |
 
 Public SDK client id (not a secret):
 `BAAZKoDSdYxgGcEqTAAni2jchK5MhMJctI2HHdzXuZf7VkcqhpmDR1VeSsSLqaeKN0qHgcP0knEhtOU7yY`
