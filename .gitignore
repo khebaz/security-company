@@ -17,6 +17,7 @@ node_modules
 .next-old*/
 .next-new*/
 .next-final/
+.next-clean/
 .DS_Store
 
 # runtime data store (contains credentials + PII) — never commit
@@ -32,6 +33,7 @@ node_modules
 /data/.session-secret
 .env
 .env.local
+.env.production
 
 # runtime logs
 /logs/
