@@ -32,6 +32,13 @@ export function newLicenseKey(): string {
   return `${LICENSE_KEY_PREFIX}-${groups.join('-')}`
 }
 
+/** Compare two keys ignoring case and separators (the portal entry field is forgiving). */
+export function licenseKeyMatches(input: unknown, expected: unknown): boolean {
+  const a = formatLicenseKey(String(input ?? ''))
+  const b = formatLicenseKey(String(expected ?? ''))
+  return a.length > 0 && a === b
+}
+
 /** Show a key in a list without exposing the whole value. */
 export function maskLicenseKey(key: string | null | undefined): string {
   if (!key) return '—'

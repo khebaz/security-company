@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
 import type { Data } from './seed.ts'
-import { ensureLicenseKeys, maskLicenseKey, newLicenseKey } from './licenseKeys.ts'
+import { ensureLicenseKeys, licenseKeyMatches, maskLicenseKey, newLicenseKey } from './licenseKeys.ts'
 
 describe('tenant licence keys', () => {
   it('generates unique, unambiguous, server-side keys', () => {
@@ -10,6 +10,9 @@ describe('tenant licence keys', () => {
     assert.match(a, /^SSMS-[A-HJ-NP-Z2-9]{4}(-[A-HJ-NP-Z2-9]{4}){3}$/)
     assert.notEqual(a, b)
     assert.equal(maskLicenseKey(a), `SSMS-••••-••••-••••-${a.slice(-4)}`)
+    assert.ok(licenseKeyMatches(a.toLowerCase().replace(/-/g, ' '), a))
+    assert.ok(!licenseKeyMatches('SSMS-AAAA-BBBB-CCCC-DDDD', a))
+    assert.ok(!licenseKeyMatches('', a))
   })
 
   it('backfills older subscriptions exactly once', () => {

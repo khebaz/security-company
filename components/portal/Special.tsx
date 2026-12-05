@@ -8,6 +8,7 @@ import ImageUpload from './ImageUpload'
 import { Modal } from './Modal'
 import { printTable } from '@/lib/printTable'
 import SecuritySettings from './SecuritySettings'
+import LicencePanel from './LicencePanel'
 
 export function Reports() {
   const { data, notify } = useStore()
@@ -133,6 +134,7 @@ export function SettingsView() {
         <div style={{ display: 'flex', gap: 10, marginTop: 22 }}><button className="btn btn-primary" type="submit">Save settings</button></div>
       </form>
       <SecuritySettings />
+      <LicencePanel />
     </>
   )
 }
